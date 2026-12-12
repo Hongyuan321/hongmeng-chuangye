@@ -206,3 +206,26 @@ test('stale page and changed amount block publication even after review',()=>{
  assert.equal(calc({strict:true,text:text+'\nK2 A1'}).ok,false)
  assert.ok(calc({strict:true,reviewed:true,text:'K1 A1 #00000000:10.00\n'+text}).ok)
 })
+
+test('handoff backup preserves visible amounts without cancelled rows or stale revisions',()=>{
+ const order={...d,text:'OLD A1\nOLD 取消\nK1 A1\n'+d.text,reviewed:true}
+ const json=B.backup(order,new Set(['K2']))
+ assert.doesNotMatch(json,/OLD|取消|reviewed/)
+ const restored=B.restore(json)
+ assert.deepEqual(restored.done,['K2'])
+ assert.equal(B.publicText(B.analyze(restored.input)),B.publicText(B.analyze(order)))
+ assert.equal(B.labels(B.analyze(restored.input),new Set(restored.done)).length,5)
+})
+test('handoff rejects stale amounts, unknown codes, duplicates and menu files',()=>{
+ const raw=B.backup(d,new Set(['K1']))
+ const parsed=JSON.parse(raw)
+ for(const change of [{done:['other']},{done:['K1','K1']},{version:'x'},{units:0},{balance:0},{sales:0},{savedAt:'bad'}])
+   assert.throws(()=>B.restore(JSON.stringify({...parsed,...change})))
+ for(const other of [B.encodeMenu(items),'corrupt',null,'x'.repeat(300001)])assert.throws(()=>B.restore(other))
+})
+test('strict orders retain their original verification status after backup',()=>{
+ const order={...d,strict:true,text:'K1 A2 B3 #'+B.revision(d)+':44.00'}
+ const restored=B.restore(B.backup(order,new Set()))
+ assert.equal(restored.input.strict,true)
+ assert.equal(B.analyze(restored.input).manual.length,0)
+})

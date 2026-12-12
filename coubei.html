@@ -122,6 +122,13 @@ summary{cursor:pointer}
 <button id="menuChoose">选择菜单文件</button><input id="menuFile" type="file" accept=".json,application/json" hidden></div>
 <div id="menuInfo" role="status"></div>
 </details>
+<details class="menuFiles">
+<summary>恢复另一团的领取进度</summary>
+<p>选择交付时下载的备份。恢复前会显示团单名称、金额和已领数量。恢复会替换当前页面，不会自动覆盖本机存档。</p>
+<button id="restoreChoose">选择交付备份</button>
+<input id="restoreFile" type="file" accept=".json,application/json" hidden>
+<small id="restoreStatus" role="status"></small>
+</details>
 <div id="notice" role="status"></div>
 <div id="workspace" class="columns">
 <div>
@@ -189,6 +196,7 @@ summary{cursor:pointer}
 <div class="flex"><h2>按取杯码交付</h2><button id="unlock">返回编辑</button></div>
 <pre id="slip"></pre>
 <div class="flex"><strong id="progress" role="status"></strong><button id="download">导出领取表 CSV</button></div>
+<div class="tools"><button id="backup">下载交付备份</button><small id="backupState" role="status">备份含成本和领取码，请勿对外分享。</small></div>
 <div class="tools"><button id="labels">预览待领杯贴</button><button id="remaining">只看待领</button></div>
 <div id="labelPreview" hidden>
 <div class="flex"><strong id="labelCount"></strong><button id="printLabels">打印待领杯贴</button></div>
@@ -199,7 +207,7 @@ summary{cursor:pointer}
 <div id="handoffs"></div>
 </section>
 <div class="flex save"><div class="tools"><button id="save">保存到本机</button><button id="remove">删除存档</button></div><small id="state">尚未保存</small></div>
-<p class="muted">同一浏览器仅保留一份手动存档。取杯进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
+<p class="muted">本机只保留一份手动存档。切换团单前，请分别下载交付备份。取杯进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
 <dialog id="manual"><h2>手动复制</h2><textarea aria-label="复制内容" rows="9" readonly id="manualText"></textarea><form method="dialog"><button>关闭</button></form></dialog>
 </main>
 <pre id="printPage"></pre>
@@ -493,6 +501,40 @@ const Batch = (() => {
       orders:report.orders.map(({code,parts,quantity,total}) => ({code,parts,quantity,total}))
     }
   }
+  // A portable handoff contains only accepted rows, never the unparsed paste.
+  function checkpoint(input,codes) {
+    const r=analyze(input)
+    check(r.ok,'请先确认团单')
+    const stamped=r.orders.map(o=>o.code+' '+o.parts.replaceAll('×','')+
+      (o.stamp?' #'+r.version+':'+(o.total/100).toFixed(2):'')).join('\n')
+    const clean={
+      title:r.title,pickup:r.pickup,capacity:String(Number(input.capacity)),
+      fee:(r.fee/100).toFixed(2),goal:(r.goal/100).toFixed(2),strict:input.strict===true,
+      items:r.rows.map(i=>({id:i.id,name:i.name,price:(i.price/100).toFixed(2),cost:(i.cost/100).toFixed(2),stock:String(i.stock)})),
+      text:stamped
+    }
+    const valid=new Set(r.orders.map(o=>o.code))
+    check(Array.isArray(codes)&&new Set(codes).size===codes.length&&codes.every(code=>valid.has(code)),'领取码重复或不在团单中')
+    return {input:clean,done:codes,version:r.version,sales:r.sales,units:r.units,balance:r.balance}
+  }
+  function backup(input,done) {
+    const obj=checkpoint(input,Array.from(done))
+    check(obj.input.text.length<=50000,'接龙过长，无法生成可恢复文件，请先导出领取表')
+    return JSON.stringify({format:'coubei-handoff-1',savedAt:new Date().toISOString(),...obj},null,2)
+  }
+  function restore(raw) {
+    check(typeof raw==='string'&&raw.length<=300000,'请选择有效的交付备份')
+    let data
+    try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('未能读取备份，请检查文件是否完整')}
+    check(data?.format==='coubei-handoff-1' && data.input && typeof data.savedAt==='string' &&
+      Number.isFinite(Date.parse(data.savedAt)),'请选择凑杯交付备份，不支持菜单或 CSV')
+    const clean=checkpoint(data.input,data.done)
+    for(const key of ['version','sales','units','balance']){
+      check(clean[key]===data[key],'复算结果不符，请检查订单、单价与成本')
+    }
+    check(data.input.text===clean.input.text,'订单格式已改变，请使用原始备份')
+    return {...clean,savedAt:new Date(data.savedAt).toISOString()}
+  }
   function labels(r, done=new Set()) {
     check(r.ok, '请先解决核对项')
     const positions=new Map()
@@ -519,7 +561,7 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {backup,restore,revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch
 </script>
@@ -595,6 +637,8 @@ function load(d) {
   pendingOnly=false
   $('labelPreview').hidden=true
   $('tickets').replaceChildren()
+  $('backupState').textContent='备份含成本和领取码，请勿对外分享。'
+  $('restoreStatus').textContent=''
   $('slip').textContent=$('progress').textContent=$('labelCount').textContent=''
   $('decision').textContent=$('limit').textContent=$('worst').textContent=''
   $('manualText').value=''
@@ -768,6 +812,7 @@ function showDelivery(){
         if(!confirm('撤销 '+o.code+' 的领取标记？'))return
         done.delete(o.code)
       }else done.add(o.code)
+      $('backupState').textContent='领取进度已变更，切换前请重新备份。'
       mark()
       showDelivery()
     }
@@ -834,10 +879,47 @@ $('download').onclick=()=>{
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 }
+$('backup').onclick=()=>{
+  if(!locked)return
+  try{
+    const payload=Batch.backup(read(),done)
+    const link=node('a')
+    link.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}))
+    const time=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)
+    link.download='coubei-handoff-'+report.version+'-'+time+'Z.local.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+    $('backupState').textContent='已请求下载，已领 '+done.size+' 单。请确认文件已保存，仅门店内部使用。'
+  }catch(error){$('backupState').textContent=error.message}
+}
+$('restoreChoose').onclick=()=>$('restoreFile').click()
+$('restoreFile').onchange=async e=>{
+  const f=e.target.files[0]
+  e.target.value=''
+  if(!f)return
+  try{
+    if(f.size>300000)throw Error('备份过大')
+    const record=Batch.restore(await f.text())
+    const before=Batch.analyze(record.input)
+    const parts=[record.input.title+' · '+record.input.pickup,
+      new Date(record.savedAt).toLocaleString()+' 的备份',
+      record.units+' 杯 · '+cash(record.sales)+' · 已领 '+record.done.length+' / '+before.orders.length+' 单',
+      '将替换当前页面，不合并进度。请核对是否为最新备份。']
+    if(dirty)parts.push('当前还有未保存修改，建议取消并先保存。')
+    if(!confirm(parts.join('\n')))return
+    load(record.input)
+    locked=Batch.manifest(report)
+    done=new Set(record.done)
+    showDelivery()
+    mark()
+    notice('已恢复交付备份。请核对实物和领取进度，确认后再保存到本机。')
+    window.scrollTo(0,0)
+  }catch(error){$('restoreStatus').textContent='恢复失败：'+error.message}
+}
 function start(d,usingMenu=false){
   const remaining=locked?locked.orders.length-done.size:0
   const purpose=usingMenu?'沿用 '+d.items.length+' 款饮品开新团？请重填库存、时段产能、交付信息、费用和目标。':'替换当前团单？'
-  if(!confirm([purpose,remaining?'仍有 '+remaining+' 笔待领取，请先保留领取表。':'',
+  if(!confirm([purpose,remaining?'仍有 '+remaining+' 笔待领取，请先下载最新交付备份。':'',
     '未保存的进度会丢失。旧存档在下次保存时才会被覆盖。'].filter(Boolean).join('\n')))return
   load(d)
   mark()

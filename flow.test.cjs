@@ -177,3 +177,18 @@ test('strict mode survives save and blocks unsigned rows',()=>{
  assert.ok(restored.copy.disabled)
  assert.match(restored.issues.textContent,/缺少版本/)
 })
+test('import validates before replacing the work area and opens the right pickup list',async()=>{
+ const {ids:x}=boot()
+ const apply=raw=>x.restoreFile.onchange({target:{files:[{size:raw.length,text:async()=>raw}]}})
+ const original=x.quote.textContent
+ await apply('wrong')
+ assert.match(x.restoreStatus.textContent,/恢复失败/)
+ assert.equal(x.quote.textContent,original)
+ const sample={title:'西门队',pickup:'周三',capacity:'30',goal:'0',fee:'0',
+  items:[{id:'A',name:'茶',price:'9',cost:'4',stock:'9'}],text:'J01 A2\nJ02 A3'}
+ await apply(Batch.backup(sample,new Set(['J01'])))
+ assert.equal(x.workspace.hidden,true)
+ assert.match(x.slip.textContent,/西门队/)
+ assert.match(x.progress.textContent,/1 \/ 2 单，共 2 杯/)
+ assert.match(x.state.textContent,/未保存/)
+})

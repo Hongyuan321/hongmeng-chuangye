@@ -24,6 +24,13 @@
 <button id="menuChoose">选择菜单文件</button><input id="menuFile" type="file" accept=".json,application/json" hidden></div>
 <div id="menuInfo" role="status"></div>
 </details>
+<details class="menuFiles">
+<summary>恢复另一团的领取进度</summary>
+<p>选择交付时下载的备份。恢复前会显示团单名称、金额和已领数量。恢复会替换当前页面，不会自动覆盖本机存档。</p>
+<button id="restoreChoose">选择交付备份</button>
+<input id="restoreFile" type="file" accept=".json,application/json" hidden>
+<small id="restoreStatus" role="status"></small>
+</details>
 <div id="notice" role="status"></div>
 <div id="workspace" class="columns">
 <div>
@@ -91,6 +98,7 @@
 <div class="flex"><h2>按取杯码交付</h2><button id="unlock">返回编辑</button></div>
 <pre id="slip"></pre>
 <div class="flex"><strong id="progress" role="status"></strong><button id="download">导出领取表 CSV</button></div>
+<div class="tools"><button id="backup">下载交付备份</button><small id="backupState" role="status">备份含成本和领取码，请勿对外分享。</small></div>
 <div class="tools"><button id="labels">预览待领杯贴</button><button id="remaining">只看待领</button></div>
 <div id="labelPreview" hidden>
 <div class="flex"><strong id="labelCount"></strong><button id="printLabels">打印待领杯贴</button></div>
@@ -101,7 +109,7 @@
 <div id="handoffs"></div>
 </section>
 <div class="flex save"><div class="tools"><button id="save">保存到本机</button><button id="remove">删除存档</button></div><small id="state">尚未保存</small></div>
-<p class="muted">同一浏览器仅保留一份手动存档。取杯进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
+<p class="muted">本机只保留一份手动存档。切换团单前，请分别下载交付备份。取杯进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
 <dialog id="manual"><h2>手动复制</h2><textarea aria-label="复制内容" rows="9" readonly id="manualText"></textarea><form method="dialog"><button>关闭</button></form></dialog>
 </main>
 <pre id="printPage"></pre>

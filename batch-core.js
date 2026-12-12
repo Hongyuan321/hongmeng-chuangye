@@ -287,6 +287,40 @@ const Batch = (() => {
       orders:report.orders.map(({code,parts,quantity,total}) => ({code,parts,quantity,total}))
     }
   }
+  // A portable handoff contains only accepted rows, never the unparsed paste.
+  function checkpoint(input,codes) {
+    const r=analyze(input)
+    check(r.ok,'请先确认团单')
+    const stamped=r.orders.map(o=>o.code+' '+o.parts.replaceAll('×','')+
+      (o.stamp?' #'+r.version+':'+(o.total/100).toFixed(2):'')).join('\n')
+    const clean={
+      title:r.title,pickup:r.pickup,capacity:String(Number(input.capacity)),
+      fee:(r.fee/100).toFixed(2),goal:(r.goal/100).toFixed(2),strict:input.strict===true,
+      items:r.rows.map(i=>({id:i.id,name:i.name,price:(i.price/100).toFixed(2),cost:(i.cost/100).toFixed(2),stock:String(i.stock)})),
+      text:stamped
+    }
+    const valid=new Set(r.orders.map(o=>o.code))
+    check(Array.isArray(codes)&&new Set(codes).size===codes.length&&codes.every(code=>valid.has(code)),'领取码重复或不在团单中')
+    return {input:clean,done:codes,version:r.version,sales:r.sales,units:r.units,balance:r.balance}
+  }
+  function backup(input,done) {
+    const obj=checkpoint(input,Array.from(done))
+    check(obj.input.text.length<=50000,'接龙过长，无法生成可恢复文件，请先导出领取表')
+    return JSON.stringify({format:'coubei-handoff-1',savedAt:new Date().toISOString(),...obj},null,2)
+  }
+  function restore(raw) {
+    check(typeof raw==='string'&&raw.length<=300000,'请选择有效的交付备份')
+    let data
+    try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('未能读取备份，请检查文件是否完整')}
+    check(data?.format==='coubei-handoff-1' && data.input && typeof data.savedAt==='string' &&
+      Number.isFinite(Date.parse(data.savedAt)),'请选择凑杯交付备份，不支持菜单或 CSV')
+    const clean=checkpoint(data.input,data.done)
+    for(const key of ['version','sales','units','balance']){
+      check(clean[key]===data[key],'复算结果不符，请检查订单、单价与成本')
+    }
+    check(data.input.text===clean.input.text,'订单格式已改变，请使用原始备份')
+    return {...clean,savedAt:new Date(data.savedAt).toISOString()}
+  }
   function labels(r, done=new Set()) {
     check(r.ok, '请先解决核对项')
     const positions=new Map()
@@ -313,6 +347,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {backup,restore,revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch
