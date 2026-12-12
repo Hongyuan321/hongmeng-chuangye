@@ -177,6 +177,75 @@ const Batch = (() => {
       minTotal:best?r.sales-r.units*best.discount:null,
       outcome:possible?stress(r,k,needed):null}
   }
+  // Executed only in the standalone customer page, with no shop state.
+  function orderForm(products) {
+    const byId=id=>document.getElementById(id)
+    const out=byId('line'), btn=byId('copy'), note=byId('note')
+    const inputs=products.map(p=>byId('qty'+p.id))
+    function update(){
+      out.value=''
+      btn.disabled=true
+      note.textContent=''
+      byId('total').textContent='—'
+      const picks=[]
+      let sum=0,units=0
+      for(const [i,p] of products.entries()){
+        const raw=inputs[i].value.trim().normalize('NFKC')
+        if(!/^\d{1,3}$/.test(raw||'0')){
+          note.textContent=p.id+' 的杯数请填 0 到 999 的整数'
+          return
+        }
+        const n=Number(raw)
+        if(n>0){
+          picks.push(p.id+n)
+          sum+=p.price*n
+          units+=n
+        }
+      }
+      byId('total').textContent=units+' 杯 · ¥'+(sum/100).toFixed(2)
+      const code=byId('code').value.trim().normalize('NFKC').toUpperCase()
+      if(!/^[A-Z0-9][A-Z0-9_-]{0,11}$/.test(code)||/\d{7}/.test(code)){
+        note.textContent='请用组织者分配的短码，例如 K07，勿填手机号。'
+        return
+      }
+      if(!units){note.textContent='请至少选择一杯。';return}
+      out.value=code+' '+picks.join(' ')
+      btn.disabled=false
+    }
+    byId('code').oninput=update
+    for(const input of inputs)input.oninput=update
+    btn.onclick=async()=>{
+      const line=out.value
+      if(!line)return
+      try{
+        await navigator.clipboard.writeText(line)
+        if(line===out.value)note.textContent='已复制，请粘贴到接龙群。'
+      }catch{
+        out.select()
+        note.textContent='请长按或按 Ctrl+C 复制。'
+      }
+    }
+    update()
+  }
+
+  function customerPage(input) {
+    const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+    const title=esc(plain(input.title,'团单名称',40))
+    const pickup=esc(plain(input.pickup,'交付说明',90))
+    const items=menu(input.items)
+    const prices=items.map(({id,price})=>({id,price}))
+    const fields=items.map(p=>'<label><span>'+p.id+' · '+esc(p.name)+'<small>'+cash(p.price)+' / 杯</small></span><input aria-label="'+p.id+' 杯数" id="qty'+p.id+'" inputmode="numeric" maxlength="3" placeholder="0"></label>').join('')
+    return [
+      '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' · 凑杯</title>',
+      '<style>body{max-width:480px;margin:0 auto;padding:24px 16px;background:#f3f4ed;color:#123f35;font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}h1{font-size:26px;margin:8px 0}section{background:white;border-radius:18px;padding:16px;margin:16px 0}label{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e4eadf}small{display:block;color:#47655b}input,button,textarea{font:inherit;color:inherit;border:1px solid #cedccf;border-radius:10px;padding:10px;box-sizing:border-box;width:100%}input{width:80px}#code{width:130px}button{background:#113f35;color:white;font-weight:700}button:disabled{opacity:.5}strong{display:block;font-size:22px;margin:12px 0}#note{margin:8px 0}</style>',
+      '<main><small>◒ 凑杯　/　意向接龙</small><h1>'+title+'</h1><div>'+pickup+'</div>',
+      '<section><label>取杯码<input id="code" maxlength="12" placeholder="例如 K07" autocomplete="off"></label>'+fields+'</section>',
+      '<strong id="total" aria-live="polite"></strong><textarea id="line" rows="2" aria-label="接龙内容" readonly></textarea><button id="copy" disabled>复制我的接龙</button><div id="note" role="status"></div>',
+      '<small>本页只生成文字，不自动下单或付款。请将接龙发给组织者，等待确认。改单请用原码重发完整内容，取消请发送原码和“取消”。</small></main>',
+      '<scr'+'ipt>('+orderForm.toString()+')('+JSON.stringify(prices)+')<'+'/script></html>'
+    ].join('\n')
+  }
+
   function publicText(report) {
     if (!report.ok) return ''
     return [report.title + ' · 待确认',
@@ -217,6 +286,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch

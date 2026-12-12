@@ -150,3 +150,41 @@ test('invalid menu never becomes an order',()=>{
  const d=B.decodeMenu(JSON.stringify({format:'coubei-menu-1',items,pickup:'wrong',text:'J1 A1',reviewed:true}))
  assert.deepEqual(Object.keys(d),['items'])
 })
+
+test('customer file excludes private fields, strips markup, embeds one script',()=>{
+  const page=B.customerPage({...d,title:'比赛</title><img src=x>',pickup:'<b>东门</b>',text:'PRIVATE K03',goal:'79.67',
+    items:[{...items[0],cost:'6.33',name:'红茶</script><script>1</script>'}]})
+  assert.doesNotMatch(page,/PRIVATE|K03|79\.67|6\.33|"cost"|"margin"|"stock"|<img |<b>东门/)
+  assert.equal(page.match(/<script>/g).length,1)
+  assert.match(page,/&lt;b&gt;东门/)
+  assert.throws(()=>B.customerPage({...d,title:''}))
+})
+test('generated order runs offline and parses back to the same amount',async()=>{
+  const page=B.customerPage(d)
+  const ids=Object.fromEntries([...page.matchAll(/ id="(\w+)"/g)].map(m=>[m[1],{value:'',select(){}}]))
+  const document={getElementById:id=>ids[id]}
+  let copied=''
+  require('node:vm').runInNewContext(page.match(/<script>([\s\S]+?)<\/script>/)[1],
+    {document,navigator:{clipboard:{writeText:async s=>{copied=s}}}})
+  assert.equal(ids.copy.disabled,true)
+  ids.code.value='k05'
+  ids.qtyA.value='２'
+  ids.qtyB.value='3'
+  ids.qtyA.oninput()
+  assert.equal(ids.total.textContent,'5 杯 · ¥44.00')
+  assert.equal(ids.line.value,'K05 A2 B3')
+  await ids.copy.onclick()
+  assert.equal(copied,ids.line.value)
+  assert.equal(calc({text:copied}).sales,4400)
+  ids.qtyB.value='1.5'
+  ids.qtyB.oninput()
+  assert.equal(ids.line.value,'')
+  ids.qtyB.value=''
+  ids.code.value='13912345678'
+  ids.code.oninput()
+  assert.equal(ids.copy.disabled,true)
+})
+
+test('long names are rejected before order export',()=>{
+  assert.throws(()=>B.customerPage({...d,items:[{...items[0],name:'茶'.repeat(31)}]}),/品名/)
+})

@@ -94,6 +94,7 @@ function changed(e) {
 function render() {
   const d = read()
   report=null
+  $('customerStatus').textContent=''
   $('sandbox').hidden=true
   $('issues').textContent=$('totals').textContent=$('formula').textContent=$('risk').textContent=''
   $('quote').textContent='核对完成后生成对外清单。'
@@ -253,6 +254,17 @@ $('add').onclick=()=>{
   addItem({id})
   changed()
   $('menu').lastElementChild.querySelector('input').focus()
+}
+$('customer').onclick=()=>{
+  try{
+    const page=Batch.customerPage(read())
+    const a=node('a')
+    a.href=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}))
+    a.download='coubei-order.html'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+    $('customerStatus').textContent='请核实下载的 coubei-order.html 后再分享。对方无法打开 HTML 时请改用文字模板。'
+  }catch(e){$('customerStatus').textContent=e.message}
 }
 $('request').onclick=()=>{
   try{
