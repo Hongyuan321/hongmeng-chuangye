@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id)
 const keys = ['title','pickup','capacity','fee','goal','text']
 const storeKey = 'coubei.batch.v1'
 const cash = Batch.cash
+let savedVersion = null
 let locked = null, done = new Set(), dirty = false, report = null
 function example() {
   return {
@@ -130,7 +131,7 @@ function render() {
 }
 function showStress(){
   if(!report?.ok)return
-  const raw=$('drop').value
+  const raw=String($('drop').value)
   const k=Number(raw)
   $('worst').textContent=''
   if(!/^\d{1,3}$/.test(raw)||k>=report.orders.length){
@@ -242,9 +243,19 @@ function start(d){
 }
 $('blank').onclick=()=>start({items:[{id:'A'}],fee:'0',goal:'0'})
 $('reset').onclick=()=>start(example())
+function unchanged(){
+  if(localStorage.getItem(storeKey)===savedVersion)return true
+  const explanation='本机存档已被另一个页面更改。为保留对方进度，已停止操作。请导出当前领取表或记录未保存的修改，再刷新页面。'
+  notice(explanation)
+  alert(explanation)
+  return false
+}
 $('save').onclick=()=>{
   try{
-    localStorage.setItem(storeKey,JSON.stringify({input:read(),locked:!!locked,done:[...done]}))
+    if(!unchanged())return
+    const next=JSON.stringify({input:read(),locked:!!locked,done:[...done]})
+    localStorage.setItem(storeKey,next)
+    savedVersion=next
     dirty=false
     $('state').textContent='已保存 · '+new Date().toLocaleTimeString()
     notice('')
@@ -252,19 +263,28 @@ $('save').onclick=()=>{
 }
 $('remove').onclick=()=>{
   if(!confirm('仅删除本机存档？页面仍保留当前团单，关闭后无法恢复。'))return
-  try{localStorage.removeItem(storeKey);mark();$('state').textContent='存档已删除，页面内容仍在'}
+  try{
+    if(!unchanged())return
+    localStorage.removeItem(storeKey)
+    savedVersion=null
+    mark()
+    $('state').textContent='存档已删除，页面内容仍在'
+  }
   catch{alert('删除失败，请检查浏览器存储设置')}
 }
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
 load(example())
 $('state').textContent='示例团单 · 尚未保存'
 try{
-  const data=JSON.parse(localStorage.getItem(storeKey)||'null')
+  savedVersion=localStorage.getItem(storeKey)
+  const data=JSON.parse(savedVersion||'null')
   if(data){
     if(!Array.isArray(data.input.items)||data.input.items.length>12||!data.input.items.length)throw Error()
     load(data.input)
     if(data.locked){
       locked=Batch.manifest(report)
+      const validCodes=new Set(locked.orders.map(o=>o.code))
+      if(!Array.isArray(data.done)||!data.done.every(c=>validCodes.has(c)))throw Error()
       done=new Set(data.done)
       showDelivery()
     }

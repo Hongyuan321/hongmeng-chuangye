@@ -33,7 +33,7 @@ function boot(data=new Map()) {
     createElement:t=>new Element(t),
     getElementById:id=>{if(!ids[id])throw Error('Missing '+id);return ids[id]}
   }
-  const localStorage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}
+  const localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}
   const alerts=[]
   const window={scrollTo(){},addEventListener(){}}
   vm.runInNewContext(fs.readFileSync(__dirname+'/batch-ui.js','utf8'),
@@ -95,4 +95,24 @@ test('invalid paste clears every stale output and blocks delivery',()=>{
   assert.equal(x.printPage.textContent,'')
   assert.equal(x.balance.textContent,'—')
   assert.match(x.issues.textContent,/第 7 行/)
+})
+
+test('a stale tab cannot overwrite or delete a newer handoff',()=>{
+  const data=new Map()
+  const a=boot(data),b=boot(data)
+  a.ids.lock.onclick()
+  a.ids.handoffs.children[0].children[1].onclick()
+  a.ids.save.onclick()
+  b.ids.save.onclick()
+  b.ids.remove.onclick()
+  assert.equal(b.alerts.length,2)
+  assert.match(boot(data).ids.progress.textContent,/1 \/ 6 单，共 6 杯/)
+})
+
+test('checked-in offline copy matches the source and has no external includes',()=>{
+  const build=require('./build.cjs')
+  const read=name=>fs.readFileSync(__dirname+'/'+name,'utf8')
+  const copy=read('coubei.html').replace(/\r\n/g,'\n')
+  assert.equal(copy.trim(),build(read).trim())
+  assert.doesNotMatch(copy,/<script src=|<link rel="stylesheet"/i)
 })

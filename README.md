@@ -2,7 +2,11 @@
 
 ## 凑杯 · 校园饮品团单报价助手
 
-[下载试用包](https://github.com/Hongyuan321/hongmeng-chuangye/archive/refs/heads/main.zip) · 解压后打开 index.html
+**门店试用**　[单文件离线版 coubei.html](https://github.com/Hongyuan321/hongmeng-chuangye/raw/refs/heads/main/coubei.html) · [五分钟验收](PILOT.md) · [完整源码 ZIP](https://github.com/Hongyuan321/hongmeng-chuangye/archive/refs/heads/main.zip)
+
+把 coubei.html 保存到电脑，用浏览器打开即可试多品接龙。若手机只显示源码，请改在电脑浏览器打开。完整包解压后打开 index.html 可先做单品报价。打开 batch.html 进入多品工作台。请勿把带门店输入的截图或数据发到公共仓库。
+
+**v0.5 · 门店离线版**　工作台不需要联网。保存和删除前会检查同一位置的旧存档有没有变化，以减少多个页面覆盖进度的风险。仅限一台设备、一个窗口操作，不支持并发写入和跨设备同步。
 
 **v0.4 · 退单与让价试算**　多品接龙新增「最多还能让多少？」。示例中，确定没人退出时每杯最多再让 0.55 元。若需要保证任意一单退出后仍达标，原价也差 6.50 元。先向组织者确认 K01 的 6 杯，再决定让价。查看 [推导与反例](PRICING.md)。
 
@@ -26,7 +30,7 @@
 
 核算全部使用整数分。单杯最低达标价 = 单杯成本 + 向上取整到分的（整单费用 + 目标结余）÷ 杯数份额。人数试算假设成本不随档位变化。结余未扣未录入的费用，不等同净利润。软件不收款、不接单、不向服务器上传输入。
 
-运行测试需 Node.js 22+，在项目目录执行 `node --test test.cjs batch.test.cjs flow.test.cjs`。测试包含枚举比对、临界值、公开字段和模拟页面交互。
+开发者修改多品工作台后，运行 `node build.cjs` 重新生成单文件版。测试需 Node.js 22+，在项目目录执行 `node --test test.cjs batch.test.cjs flow.test.cjs`。测试包含枚举比对、临界值、公开字段和模拟页面交互。
 
 ## 为什么从校边小店入手
 
