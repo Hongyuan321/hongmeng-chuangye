@@ -116,3 +116,17 @@ test('checked-in offline copy matches the source and has no external includes',(
   assert.equal(copy.trim(),build(read).trim())
   assert.doesNotMatch(copy,/<script src=|<link rel="stylesheet"/i)
 })
+
+test('pending view and label count follow pickup changes',()=>{
+  const {ids:x}=boot()
+  x.lock.onclick()
+  x.labels.onclick()
+  assert.equal(x.tickets.children.length,28)
+  x.remaining.onclick()
+  x.handoffs.children[0].children[1].onclick()
+  assert.equal(x.handoffs.children.length,5)
+  assert.equal(x.tickets.children.length,22)
+  x.remaining.onclick()
+  x.handoffs.children[0].children[1].onclick()
+  assert.equal(x.tickets.children.length,28)
+})

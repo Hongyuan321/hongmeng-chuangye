@@ -113,3 +113,14 @@ test('negative-margin dropout does not worsen worst case',()=>{
   const r=calc({items:[items[0],{...items[1],cost:'8.20'}],goal:'0'})
   assert.ok(B.stress(r,2).ranking.every(x=>x.lost>0))
 })
+
+test('one label per cup, ordered by item, omitting completed codes',()=>{
+  const r=calc(),all=B.labels(r)
+  assert.equal(all.length,r.units)
+  assert.equal(all.map(x=>x.id).join(''),'AAAAABBB')
+  assert.deepEqual(all.filter(x=>x.code==='K1').map(x=>x.seq),[1,2,3])
+  assert.equal(B.labels(r,new Set(['K1'])).length,5)
+  assert.equal(B.labels(r,new Set(['K1','K2','K3'])).length,0)
+  assert.doesNotMatch(JSON.stringify(all),/cost|price|fee|margin|total/)
+  assert.throws(()=>B.labels(calc({capacity:'7'})))
+})

@@ -62,6 +62,19 @@ summary{cursor:pointer}
 #worst{font-size:14px;overflow-wrap:anywhere}
 #drop{max-width:160px}
 #reserves button{font-size:13px;padding:8px 10px}
+
+#tickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;max-height:340px;overflow:auto;margin-top:12px}
+.ticket{border:1px dashed #8a9e90;border-radius:8px;padding:10px;overflow-wrap:anywhere;break-inside:avoid}
+.ticket strong{font-size:18px}.ticket small{display:block}
+@media print{
+ body.printing-labels #printPage{display:none!important}
+ body.printing-labels main.wrap{display:block!important;width:100%;max-width:none;margin:0;padding:0}
+ .printing-labels main>*:not(#delivery),.printing-labels #delivery>*:not(#labelPreview),.printing-labels #labelPreview>*:not(#tickets){display:none!important}
+ .printing-labels #delivery,.printing-labels #labelPreview{border:0;padding:0;margin:0;display:block!important}
+ .printing-labels #tickets{display:block;max-height:none;overflow:visible;margin:0;font-size:0}
+ .ticket{display:inline-block;width:32%;vertical-align:top;border-radius:0;padding:3mm;min-height:35mm;font-size:10pt;color:black}
+ .ticket strong{font-size:13pt}.ticket small{font-size:8pt;color:black}
+}
 </style>
 </head>
 <body>
@@ -127,6 +140,12 @@ summary{cursor:pointer}
 <div class="flex"><h2>按取杯码交付</h2><button id="unlock">返回编辑</button></div>
 <pre id="slip"></pre>
 <div class="flex"><strong id="progress" role="status"></strong><button id="download">导出领取表 CSV</button></div>
+<div class="tools"><button id="labels">预览待领杯贴</button><button id="remaining">只看待领</button></div>
+<div id="labelPreview" hidden>
+<div class="flex"><strong id="labelCount"></strong><button id="printLabels">打印待领杯贴</button></div>
+<small>每杯一张，按品项集中。序号为同一取杯码下的第几杯。仅包含未领取整单，建议先试印一页。再次打印不会自动去重。</small>
+<div id="tickets"></div>
+</div>
 <label>查找取杯码<input id="search" placeholder="输入编号，如 K03" maxlength="12"></label>
 <div id="handoffs"></div>
 </section>
@@ -298,6 +317,23 @@ const Batch = (() => {
       orders:report.orders.map(({code,parts,quantity,total}) => ({code,parts,quantity,total}))
     }
   }
+  function labels(r, done=new Set()) {
+    check(r.ok, '请先解决核对项')
+    const positions=new Map()
+    const result=[]
+    for(const item of r.rows){
+      for(const o of r.orders){
+        if(done.has(o.code))continue
+        const qty=o.picks[item.id]||0
+        for(let i=0;i<qty;i++){
+          const seq=(positions.get(o.code)||0)+1
+          positions.set(o.code,seq)
+          result.push({code:o.code, id:item.id, name:item.name, seq, quantity:o.quantity})
+        }
+      }
+    }
+    return result
+  }
   function progress(slip, done) {
     const finished = slip.orders.filter(o => done.has(o.code))
     return {count:finished.length, units:finished.reduce((a,o) => a+o.quantity,0), total:slip.orders.length}
@@ -307,7 +343,7 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {analyze, parse, stress, maxDiscount, publicText, manifest, progress, csv, cash, menu}
+  return {analyze, parse, stress, maxDiscount, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch
 </script>
@@ -317,6 +353,7 @@ const $ = id => document.getElementById(id)
 const keys = ['title','pickup','capacity','fee','goal','text']
 const storeKey = 'coubei.batch.v1'
 const cash = Batch.cash
+let pendingOnly=false
 let savedVersion = null
 let locked = null, done = new Set(), dirty = false, report = null
 function example() {
@@ -379,6 +416,9 @@ function read() {
 function load(d) {
   locked=null
   done.clear()
+  pendingOnly=false
+  $('labelPreview').hidden=true
+  $('tickets').replaceChildren()
   $('workspace').hidden=false
   $('delivery').hidden=true
   $('search').value=''
@@ -476,8 +516,40 @@ async function copyText(s,button){
     $('manualText').select()
   }
 }
+function drawLabels(){
+  const tickets=Batch.labels(report,done)
+  $('labelCount').textContent='待领 '+tickets.length+' 张 · 按品项分组'
+  $('printLabels').disabled=!tickets.length
+  $('tickets').replaceChildren()
+  for(const x of tickets){
+    const card=node('div',undefined,'ticket')
+    const head=node('div',undefined,'flex')
+    head.append(node('strong',x.code),node('span',x.seq+' / '+x.quantity))
+    card.append(head,node('div',x.id+' · '+x.name),node('small',locked.title))
+    $('tickets').append(card)
+  }
+}
+$('labels').onclick=()=>{
+  $('labelPreview').hidden=!$('labelPreview').hidden
+  $('labels').textContent=$('labelPreview').hidden?'预览待领杯贴':'关闭杯贴预览'
+  if(!$('labelPreview').hidden)drawLabels()
+}
+$('remaining').onclick=()=>{
+  pendingOnly=!pendingOnly
+  showDelivery()
+}
+$('printLabels').onclick=()=>{
+  if(!locked||$('labelPreview').hidden)return
+  drawLabels()
+  if($('printLabels').disabled)return
+  document.body.classList.add('printing-labels')
+  try{window.print()}finally{document.body.classList.remove('printing-labels')}
+}
 function showDelivery(){
   $('workspace').hidden=true
+  $('labels').textContent=$('labelPreview').hidden?'预览待领杯贴':'关闭杯贴预览'
+  $('remaining').textContent=pendingOnly?'显示全部':'只看待领'
+  if(!$('labelPreview').hidden)drawLabels()
   $('delivery').hidden=false
   $('slip').textContent=locked.summary
   $('printPage').textContent=locked.summary
@@ -488,6 +560,7 @@ function showDelivery(){
   for(const o of locked.orders){
     if(!o.code.includes(term))continue
     const taken=done.has(o.code)
+    if(pendingOnly&&taken)continue
     const card=node('div',undefined,taken?'flex done':'flex')
     const info=node('div')
     info.append(node('strong',o.code+'　'+o.parts),node('p',o.quantity+' 杯 · '+cash(o.total)))
@@ -504,7 +577,7 @@ function showDelivery(){
     card.append(info,b)
     $('handoffs').append(card)
   }
-  if(!$('handoffs').children.length)$('handoffs').append(node('p','未找到匹配取杯码'))
+  if(!$('handoffs').children.length)$('handoffs').append(node('p',pendingOnly?'没有匹配的待领订单':'未找到匹配取杯码'))
 }
 $('workspace').oninput=changed
 $('add').onclick=()=>{
@@ -537,6 +610,9 @@ $('search').oninput=showDelivery
 $('unlock').onclick=()=>{
   if(done.size)return alert('已有领取记录。请先核实并逐笔撤销领取，或导出记录后新建团单。')
   locked=null
+  pendingOnly=false
+  $('labelPreview').hidden=true
+  $('tickets').replaceChildren()
   $('search').value=''
   $('workspace').hidden=false
   $('delivery').hidden=true

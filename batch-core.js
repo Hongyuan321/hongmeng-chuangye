@@ -160,6 +160,23 @@ const Batch = (() => {
       orders:report.orders.map(({code,parts,quantity,total}) => ({code,parts,quantity,total}))
     }
   }
+  function labels(r, done=new Set()) {
+    check(r.ok, '请先解决核对项')
+    const positions=new Map()
+    const result=[]
+    for(const item of r.rows){
+      for(const o of r.orders){
+        if(done.has(o.code))continue
+        const qty=o.picks[item.id]||0
+        for(let i=0;i<qty;i++){
+          const seq=(positions.get(o.code)||0)+1
+          positions.set(o.code,seq)
+          result.push({code:o.code, id:item.id, name:item.name, seq, quantity:o.quantity})
+        }
+      }
+    }
+    return result
+  }
   function progress(slip, done) {
     const finished = slip.orders.filter(o => done.has(o.code))
     return {count:finished.length, units:finished.reduce((a,o) => a+o.quantity,0), total:slip.orders.length}
@@ -169,6 +186,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {analyze, parse, stress, maxDiscount, publicText, manifest, progress, csv, cash, menu}
+  return {analyze, parse, stress, maxDiscount, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch

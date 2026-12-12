@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id)
 const keys = ['title','pickup','capacity','fee','goal','text']
 const storeKey = 'coubei.batch.v1'
 const cash = Batch.cash
+let pendingOnly=false
 let savedVersion = null
 let locked = null, done = new Set(), dirty = false, report = null
 function example() {
@@ -65,6 +66,9 @@ function read() {
 function load(d) {
   locked=null
   done.clear()
+  pendingOnly=false
+  $('labelPreview').hidden=true
+  $('tickets').replaceChildren()
   $('workspace').hidden=false
   $('delivery').hidden=true
   $('search').value=''
@@ -162,8 +166,40 @@ async function copyText(s,button){
     $('manualText').select()
   }
 }
+function drawLabels(){
+  const tickets=Batch.labels(report,done)
+  $('labelCount').textContent='待领 '+tickets.length+' 张 · 按品项分组'
+  $('printLabels').disabled=!tickets.length
+  $('tickets').replaceChildren()
+  for(const x of tickets){
+    const card=node('div',undefined,'ticket')
+    const head=node('div',undefined,'flex')
+    head.append(node('strong',x.code),node('span',x.seq+' / '+x.quantity))
+    card.append(head,node('div',x.id+' · '+x.name),node('small',locked.title))
+    $('tickets').append(card)
+  }
+}
+$('labels').onclick=()=>{
+  $('labelPreview').hidden=!$('labelPreview').hidden
+  $('labels').textContent=$('labelPreview').hidden?'预览待领杯贴':'关闭杯贴预览'
+  if(!$('labelPreview').hidden)drawLabels()
+}
+$('remaining').onclick=()=>{
+  pendingOnly=!pendingOnly
+  showDelivery()
+}
+$('printLabels').onclick=()=>{
+  if(!locked||$('labelPreview').hidden)return
+  drawLabels()
+  if($('printLabels').disabled)return
+  document.body.classList.add('printing-labels')
+  try{window.print()}finally{document.body.classList.remove('printing-labels')}
+}
 function showDelivery(){
   $('workspace').hidden=true
+  $('labels').textContent=$('labelPreview').hidden?'预览待领杯贴':'关闭杯贴预览'
+  $('remaining').textContent=pendingOnly?'显示全部':'只看待领'
+  if(!$('labelPreview').hidden)drawLabels()
   $('delivery').hidden=false
   $('slip').textContent=locked.summary
   $('printPage').textContent=locked.summary
@@ -174,6 +210,7 @@ function showDelivery(){
   for(const o of locked.orders){
     if(!o.code.includes(term))continue
     const taken=done.has(o.code)
+    if(pendingOnly&&taken)continue
     const card=node('div',undefined,taken?'flex done':'flex')
     const info=node('div')
     info.append(node('strong',o.code+'　'+o.parts),node('p',o.quantity+' 杯 · '+cash(o.total)))
@@ -190,7 +227,7 @@ function showDelivery(){
     card.append(info,b)
     $('handoffs').append(card)
   }
-  if(!$('handoffs').children.length)$('handoffs').append(node('p','未找到匹配取杯码'))
+  if(!$('handoffs').children.length)$('handoffs').append(node('p',pendingOnly?'没有匹配的待领订单':'未找到匹配取杯码'))
 }
 $('workspace').oninput=changed
 $('add').onclick=()=>{
@@ -223,6 +260,9 @@ $('search').oninput=showDelivery
 $('unlock').onclick=()=>{
   if(done.size)return alert('已有领取记录。请先核实并逐笔撤销领取，或导出记录后新建团单。')
   locked=null
+  pendingOnly=false
+  $('labelPreview').hidden=true
+  $('tickets').replaceChildren()
   $('search').value=''
   $('workspace').hidden=false
   $('delivery').hidden=true

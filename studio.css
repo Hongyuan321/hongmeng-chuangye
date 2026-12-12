@@ -55,3 +55,16 @@ summary{cursor:pointer}
 #worst{font-size:14px;overflow-wrap:anywhere}
 #drop{max-width:160px}
 #reserves button{font-size:13px;padding:8px 10px}
+
+#tickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;max-height:340px;overflow:auto;margin-top:12px}
+.ticket{border:1px dashed #8a9e90;border-radius:8px;padding:10px;overflow-wrap:anywhere;break-inside:avoid}
+.ticket strong{font-size:18px}.ticket small{display:block}
+@media print{
+ body.printing-labels #printPage{display:none!important}
+ body.printing-labels main.wrap{display:block!important;width:100%;max-width:none;margin:0;padding:0}
+ .printing-labels main>*:not(#delivery),.printing-labels #delivery>*:not(#labelPreview),.printing-labels #labelPreview>*:not(#tickets){display:none!important}
+ .printing-labels #delivery,.printing-labels #labelPreview{border:0;padding:0;margin:0;display:block!important}
+ .printing-labels #tickets{display:block;max-height:none;overflow:visible;margin:0;font-size:0}
+ .ticket{display:inline-block;width:32%;vertical-align:top;border-radius:0;padding:3mm;min-height:35mm;font-size:10pt;color:black}
+ .ticket strong{font-size:13pt}.ticket small{font-size:8pt;color:black}
+}

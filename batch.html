@@ -69,6 +69,12 @@
 <div class="flex"><h2>按取杯码交付</h2><button id="unlock">返回编辑</button></div>
 <pre id="slip"></pre>
 <div class="flex"><strong id="progress" role="status"></strong><button id="download">导出领取表 CSV</button></div>
+<div class="tools"><button id="labels">预览待领杯贴</button><button id="remaining">只看待领</button></div>
+<div id="labelPreview" hidden>
+<div class="flex"><strong id="labelCount"></strong><button id="printLabels">打印待领杯贴</button></div>
+<small>每杯一张，按品项集中。序号为同一取杯码下的第几杯。仅包含未领取整单，建议先试印一页。再次打印不会自动去重。</small>
+<div id="tickets"></div>
+</div>
 <label>查找取杯码<input id="search" placeholder="输入编号，如 K03" maxlength="12"></label>
 <div id="handoffs"></div>
 </section>
