@@ -34,6 +34,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;
 <section>
 <div class="line"><h2>01　团单需求</h2><button id="demo">恢复示例</button></div>
 <div id="order" class="fields"></div>
+<details><summary>预算不同？试算最多可参与人数</summary>
+<label>每行填「最高预算 人数」，每人限计一次，不填姓名，不随草稿保存。<textarea id="bands" rows="3" placeholder="8 10&#10;10 20&#10;12 10"></textarea></label>
+<button id="example">填入示例</button>
+<p id="advice" role="status"></p>
+<button id="apply" disabled>套用推荐人数和单价</button>
+</details>
 </section>
 <section>
 <h2>02　门店内部核算</h2>
@@ -58,6 +64,28 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;
 </div></div>
 </main>
 <script>
+// Evaluate each cohort's price interval, maximizing attendance first.
+function plan(raw,d){
+ const bands=new Map()
+ let total=0
+ for(const line of raw.trim().split(/\r?\n/)){
+   const parts=line.trim().split(/[，,\s]+/)
+   const cap=parseNumber(parts[0],false), count=parseNumber(parts[1],true)
+   if(parts.length!==2||!(cap>0&&count>0)|| (total+=count)>9999)
+     throw Error('每行填写正数预算和整数人数，总人数最多 9999。')
+   bands.set(cap,(bands.get(cap)||0)+count)
+ }
+ const levels=[...bands.keys()].sort((a,b)=>b-a)
+ let n=0,best
+ for(let i=0;i<levels.length;i++){
+   n+=bands.get(levels[i])
+   const low=(levels[i+1]||0)+1
+   const high=Math.min(d.retail,levels[i])
+   const price=Math.max(low,calculate(d).floor(n))
+   if(n<=d.capacity&&price<=high)best={n,price}
+ }
+ return {total,best}
+}
 function calculate({n,budget,retail,cost,fee,target,capacity}) {
   // All amounts in cents. Each cup must cover its share of fixed cost and target.
   const limit=Math.min(budget,retail)
@@ -104,10 +132,37 @@ for(const [i,[key,title,value]] of fields.entries()){
 }
 function values(){return Object.fromEntries(fields.map(([k])=>[k,el(k).value.trim()]))}
 function load(data={}){
+ el('bands').value=''
  for(const [k,,v] of fields)el(k).value=data[k]??v
  render()
 }
+let selected
+function refreshGroup(d){
+ selected=null
+ el('apply').disabled=true
+ el('advice').textContent=''
+ if(!el('bands').value.trim())return
+ if(!d){el('advice').textContent='请先补全团单和成本信息。';return}
+ try{
+   const {total,best}=plan(el('bands').value,d)
+   el('advice').textContent=best?
+    '推荐 '+money(best.price)+' / 杯，预计 '+best.n+' / '+total+' 人能参加。假设预算够的人都参加，请逐一确认。':
+    '没有满足条件的统一价。可先核对费用或分批安排。'
+   selected=best
+   el('apply').disabled=!best
+ }catch(e){el('advice').textContent=e.message}
+}
+el('bands').oninput=render
+el('example').onclick=()=>{el('bands').value='8 10\n10 20\n12 10';render()}
+el('apply').onclick=()=>{
+ if(!selected)return
+ el('n').value=selected.n
+ el('budget').value=(selected.price/100).toFixed(2)
+ el('status').textContent='已套用 · 未保存'
+ render()
+}
 function render(){
+ refreshGroup(null)
  const d=values()
  for(const k of ['rows','summary','hint','msg'])el(k).textContent=''
  el('quote').value=''
@@ -123,6 +178,7 @@ function render(){
    }
  }
  el('save').disabled=false
+ refreshGroup(d)
  const r=calculate(d)
  el('label').textContent=r.ok?'建议含配送单价 · 按限价报价':'暂缓报价'
  el('price').textContent=r.ok?money(r.limit)+' / 杯':d.n>d.capacity?'超过产能':'未达目标'

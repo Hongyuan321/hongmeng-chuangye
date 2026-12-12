@@ -50,3 +50,24 @@ test('interface recalculates and blocks stale quotes',()=>{
  nodes.clear.onclick()
  assert.equal(data.size,0)
 })
+test('maximize participation, then minimize price',()=>{
+ const p=ctx.plan('8 10\n10 20\n12 10',d)
+ assert.equal(p.best.n,30)
+ assert.equal(p.best.price,980)
+ assert.throws(()=>ctx.plan('8 小王',d))
+ assert.equal(ctx.plan('10 30',{...d,capacity:29}).best,undefined)
+})
+test('compare cohorts against every cent price',()=>{
+ for(let i=1;i<=80;i++){
+ const caps=[400+i*5,700+i,1000+i*3,1400]
+ const model={...d,target:i*50,capacity:10+i%34}
+ let expected
+ for(let price=1;price<=model.retail;price++){
+   const n=10*caps.filter(x=>x>=price).length
+   if(n<=model.capacity&&n*(price-model.cost)>=model.fee+model.target){expected={n,price};break}
+ }
+ const got=ctx.plan(caps.map(x=>(x/100).toFixed(2)+' 10').join('\n'),model).best
+ assert.equal(got?.n,expected?.n)
+ assert.equal(got?.price,expected?.price)
+ }
+})
