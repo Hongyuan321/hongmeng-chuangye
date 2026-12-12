@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>凑杯 · 鸿蒙创业</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ec;color:#183c32;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1040px;margin:auto;padding:24px 4% 60px}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding-bottom:18px;border-bottom:1px solid #d3d9cb}strong{font-size:22px}small,p,label{color:#52665d}small{font-size:13px}
+h1{font-size:clamp(26px,4vw,40px);letter-spacing:-1px;margin:28px 0 4px}p{margin:0 0 22px}h2{font-size:18px;margin:0 0 14px}
+.grid,.fields{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+section{background:white;border:1px solid #dfe4d9;border-radius:20px;padding:22px;margin-bottom:16px;min-width:0}
+label{display:block;font-size:14px}input,textarea,button{font:inherit;border-radius:10px;padding:10px 12px}
+input,textarea{width:100%;background:#fafbf7;color:#183c32;border:1px solid #d6ded4;margin-top:5px;font-size:16px;min-width:0}
+input:focus,textarea:focus{outline:2px solid #338968}button{border:0;background:#e7efe4;color:#154737;cursor:pointer;font-weight:650}
+button:hover{filter:brightness(.95)}button:disabled{opacity:.45;cursor:default}
+.full{grid-column:1/-1}.dark{background:#113f35;color:white;border:0}.dark small{color:#c6ddcf}
+#price{font-size:38px;line-height:1.3;color:#d3fa82;margin:8px 0;display:block}
+#hint{margin-top:14px;border-top:1px solid #ffffff40;padding-top:14px}
+#copy{background:#cef47c;width:100%;margin-top:10px}
+textarea{resize:vertical;font-size:14px;line-height:1.65}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:right;padding:8px 0;border-bottom:1px solid #edf0e9}td:first-child,th:first-child{text-align:left}
+#status{font-size:13px}details{margin-top:16px;color:#52665d;font-size:14px}summary{cursor:pointer}
+@media(max-width:740px){.grid{grid-template-columns:1fr;gap:0}section{padding:17px}.fields{gap:12px}main{max-width:530px}.dark{margin-top:0}}
+@media print{header,h1,p,.controls,.dark,button,#status,details,#msg{display:none}.grid{display:block}textarea{border:0;height:360px}}
+</style>
+<main>
+<header><strong>◒ 凑杯　<small>鸿蒙创业</small></strong><small>门店版　/　团单报价 01</small></header>
+<h1>这单，多少杯能接？</h1>
+<p>按每人一杯、同款同价计算。先核算成本，再把报价发进群。</p>
+<div class="grid">
+<div class="controls">
+<section>
+<div class="line"><h2>01　团单需求</h2><button id="demo">恢复示例</button></div>
+<div id="order" class="fields"></div>
+</section>
+<section>
+<h2>02　门店内部核算</h2>
+<div id="costs" class="fields"></div>
+<details><summary>怎么算？哪些费用容易漏？</summary>单杯成本含原料、杯盖、吸管及增量人工。整单费用含配送和额外备料。每杯可用金额取日常售价和人均预算中较低者。扣掉所填成本后的余额还要承担未填的房租、税费等，不能当净利润。</details>
+</section>
+<div class="line"><button id="save">保存到本机</button><button id="clear">清除本机记录</button><span id="status" role="status">示例数据 · 请修改后使用</span></div>
+</div>
+<div>
+<section class="dark" aria-live="polite">
+<small id="label">建议含配送单价</small>
+<b id="price"></b><div id="summary"></div><div id="hint"></div>
+</section>
+<section class="controls"><h2>人数变化试算</h2>
+<table><thead><tr><th>杯数</th><th>最低达标价 / 杯</th><th>按限价结余</th></tr></thead><tbody id="rows"></tbody></table>
+<small>限价取人均预算与日常售价的较低值。各档按相同成本测算。</small>
+</section>
+<section><div class="line"><h2>发给组织者</h2><button id="print">打印报价</button></div>
+<textarea id="quote" aria-label="对外报价" readonly rows="7"></textarea>
+<button id="copy">复制群报价</button><small id="msg" role="status"></small>
+</section>
+</div></div>
+</main>
+<script>
+function calculate({n,budget,retail,cost,fee,target,capacity}) {
+  // All amounts in cents. Each cup must cover its share of fixed cost and target.
+  const limit=Math.min(budget,retail)
+  const margin=limit-cost
+  const floor=q=>cost+Math.ceil((fee+target)/q)
+  const balance=q=>margin*q-fee
+  const min=margin<0 || (margin===0 && fee+target>0) ? Infinity :
+    Math.max(1,Math.ceil((fee+target)/(margin||1)))
+  const ok=n>=min && n<=capacity
+  return {limit,min,ok,floor,balance}
+}
+const money=x=>'¥'+(x/100).toFixed(2)
+function message(d,r){
+  if(!r.ok)return ''
+  return [d.shop+' · 团单报价',d.item+' × '+d.n+' 杯',
+    '含配送 '+money(r.limit)+' / 杯，合计 '+money(r.limit*d.n),
+    '比日常单价合计少 '+money((d.retail-r.limit)*d.n),
+    d.pickup,'数量变化请重新确认价格，门店确认后生效。'].join('\n')
+}
+function parseNumber(raw,integer){
+  if(!(integer?/^\d{1,4}$/:/^\d{1,5}(\.\d{1,2})?$/).test(raw))return NaN
+  return integer ? Number(raw) : Math.round(Number(raw)*100)
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+const fields=[
+ ['shop','门店','梧桐茶铺'],['item','品名和规格','茉莉鲜奶茶 · 中杯'],
+ ['n','预订杯数',30],['budget','人均预算（元）',10],
+ ['pickup','交付时间、地点与截单说明','周五 15:00 东门自提，提前一天确认'],
+ ['retail','日常单价（元）',12],['cost','单杯成本（元）',6.5],
+ ['fee','整单费用（元）',24],['target','目标结余（元）',75],
+ ['capacity','本时段最多可做（杯）',60]]
+for(const [i,[key,title,value]] of fields.entries()){
+ const label=document.createElement('label'),input=document.createElement('input')
+ label.textContent=title
+ input.id=key
+ input.maxLength=key==='pickup'?70:24
+ if(typeof value==='number')input.inputMode=['n','capacity'].includes(key)?'numeric':'decimal'
+ if(['pickup','capacity'].includes(key))label.className='full'
+ label.append(input)
+ el(i<5?'order':'costs').append(label)
+ input.oninput=()=>{el('status').textContent='当前修改未保存';render()}
+}
+function values(){return Object.fromEntries(fields.map(([k])=>[k,el(k).value.trim()]))}
+function load(data={}){
+ for(const [k,,v] of fields)el(k).value=data[k]??v
+ render()
+}
+function render(){
+ const d=values()
+ for(const k of ['rows','summary','hint','msg'])el(k).textContent=''
+ el('quote').value=''
+ el('copy').disabled=el('print').disabled=el('save').disabled=true
+ el('label').textContent='核算结果'
+ for(const [k,title,v] of fields){
+   const int=k==='n'||k==='capacity'
+   if(typeof v==='number')d[k]=parseNumber(d[k],int)
+   if(typeof v==='number'?!(d[k]>=(['cost','fee','target'].includes(k)?0:1)):!d[k]){
+     el('price').textContent='请检查输入'
+     el('hint').textContent=title+' · '+(int?'请输入 1 到 9999 的整数':typeof v==='number'?'金额最多五位整数、两位小数，预算与售价须大于零':'不能为空')
+     return
+   }
+ }
+ el('save').disabled=false
+ const r=calculate(d)
+ el('label').textContent=r.ok?'建议含配送单价 · 按限价报价':'暂缓报价'
+ el('price').textContent=r.ok?money(r.limit)+' / 杯':d.n>d.capacity?'超过产能':'未达目标'
+ el('summary').textContent='按限价 '+money(r.limit)+' × '+d.n+' 杯，预计结余 '+money(r.balance(d.n))
+ el('hint').textContent=d.n>d.capacity?'超出 '+(d.n-d.capacity)+' 杯，先与组织者确认能否分批，再重新核算。':
+ r.min>d.capacity?'当前限价下，满产也无法达标。按现有杯数至少需每杯 '+money(r.floor(d.n))+'，请核对成本和预算。':
+ r.ok?'至少 '+r.min+' 杯达标，最多可少 '+(d.n-r.min)+' 杯。当前总价 '+money(r.limit*d.n):
+ '还差 '+(r.min-d.n)+' 杯达标。若人数不变，至少需每杯 '+money(r.floor(d.n))+'。'
+ const counts=[Math.max(1,Math.floor(d.n*.8)),d.n,Math.ceil(d.n*1.2),r.min,d.capacity]
+ for(const q of [...new Set(counts)].filter(q=>q<=d.capacity).sort((a,b)=>a-b)){
+   const tr=el('rows').insertRow()
+   for(const s of [q+(q===d.n?' · 本单':''),money(r.floor(q)),money(r.balance(q))])tr.insertCell().textContent=s
+   if(q===d.n)tr.style.fontWeight='bold'
+ }
+ el('quote').value=message(d,r)
+ el('quote').placeholder='满足预算、产能和结余目标后生成报价。'
+ el('copy').disabled=el('print').disabled=!r.ok
+}
+const key='coubei.v1'
+function local(action){
+ try{action()}catch{el('status').textContent='本机存储不可用，仍可试算'}
+}
+el('save').onclick=()=>local(()=>{localStorage.setItem(key,JSON.stringify(values()));el('status').textContent='已保存，限本浏览器'})
+el('clear').onclick=()=>local(()=>{localStorage.removeItem(key);load();el('status').textContent='已清除，现为示例'})
+el('demo').onclick=()=>{load();el('status').textContent='示例数据 · 未覆盖存档'}
+el('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(el('quote').value);el('msg').textContent='已复制，请核对后发送'}
+ catch{el('quote').select();el('msg').textContent='请长按或按 Ctrl+C 复制所选报价'}
+}
+el('print').onclick=()=>window.print()
+load()
+local(()=>{const saved=localStorage.getItem(key);if(saved){load(JSON.parse(saved));el('status').textContent='已恢复上次保存的记录'}})
+</script>
+</html>
