@@ -146,6 +146,17 @@ const Batch = (() => {
     }
     return stress(r,k,low)
   }
+  function compareOffer(r,k,total) {
+    check(r.ok,'请先完成核对')
+    const budget=cents(total,'其他方案的实付总额',true)
+    const gap=r.sales-budget
+    const needed=Math.max(0,Math.ceil(gap/r.units))
+    const best=maxDiscount(r,k)
+    const possible=!!best && needed<=best.discount
+    return {gap,needed,possible,price:r.sales-r.units*needed,
+      minTotal:best?r.sales-r.units*best.discount:null,
+      outcome:possible?stress(r,k,needed):null}
+  }
   function publicText(report) {
     if (!report.ok) return ''
     return [report.title + ' · 待确认',
@@ -186,6 +197,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {analyze, parse, stress, maxDiscount, publicText, manifest, labels, progress, csv, cash, menu}
+  return {analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch

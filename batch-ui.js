@@ -73,6 +73,7 @@ function load(d) {
   $('delivery').hidden=true
   $('search').value=''
   $('drop').value='0'
+  $('alternative').value=''
   for (const k of keys) $(k).value=d[k]??''
   $('menu').replaceChildren()
   d.items.forEach(addItem)
@@ -138,6 +139,7 @@ function showStress(){
   const raw=String($('drop').value)
   const k=Number(raw)
   $('worst').textContent=''
+  $('decision').textContent=''
   if(!/^\d{1,3}$/.test(raw)||k>=report.orders.length){
     $('limit').textContent='请输入 0 到 '+(report.orders.length-1)+' 的整数'
     return
@@ -151,8 +153,18 @@ function showStress(){
   const codes=test.ranking.map(x=>x.code)
   $('worst').textContent=(codes.length?codes.slice(0,6).join('、')+(codes.length>6?' 等 '+codes.length+' 单':'')+' 退出后':'无人退出时')+
     '，按此情景最低结余 '+cash(test.after)+'，目标 '+cash(r.goal)+'。'
+  const offer=$('alternative').value.trim()
+  if(!offer)return
+  try{
+    const c=Batch.compareOffer(r,k,offer)
+    $('decision').textContent=c.minTotal===null?
+      '当前价格在预留退单后已不达标，请先确认参与人数。':
+      c.gap<=0?'本单已经不高于对方实付，价差 '+cash(-c.gap)+'，无需再降。':
+      c.possible?'每杯再减 '+cash(c.needed)+' 可跟价，总价 '+cash(c.price)+'。预留退单后最低结余 '+cash(c.outcome.after)+'。':
+      '不建议跟价。保持目标时，整单最低可报 '+cash(c.minTotal)+'，高于对方实付。'
+  }catch(e){$('decision').textContent=e.message}
 }
-$('drop').oninput=e=>{e.stopPropagation();showStress()}
+$('drop').oninput=$('alternative').oninput=e=>{e.stopPropagation();showStress()}
 async function copyText(s,button){
   if(!s)return
   try{

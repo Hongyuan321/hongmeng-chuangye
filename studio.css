@@ -68,3 +68,9 @@ summary{cursor:pointer}
  .ticket{display:inline-block;width:32%;vertical-align:top;border-radius:0;padding:3mm;min-height:35mm;font-size:10pt;color:black}
  .ticket strong{font-size:13pt}.ticket small{font-size:8pt;color:black}
 }
+
+#sandbox details{border-top:1px solid var(--line);padding-top:12px}
+#sandbox summary{font-weight:700}
+#sandbox details>*+*{margin-top:10px}
+#sandbox details small{display:block}
+#decision:not(:empty){border-left:4px solid #79aa73;padding-left:12px}

@@ -75,6 +75,12 @@ summary{cursor:pointer}
  .ticket{display:inline-block;width:32%;vertical-align:top;border-radius:0;padding:3mm;min-height:35mm;font-size:10pt;color:black}
  .ticket strong{font-size:13pt}.ticket small{font-size:8pt;color:black}
 }
+
+#sandbox details{border-top:1px solid var(--line);padding-top:12px}
+#sandbox summary{font-weight:700}
+#sandbox details>*+*{margin-top:10px}
+#sandbox details small{display:block}
+#decision:not(:empty){border-left:4px solid #79aa73;padding-left:12px}
 </style>
 </head>
 <body>
@@ -128,6 +134,13 @@ summary{cursor:pointer}
 <div id="limit" role="status"></div>
 <div id="worst"></div>
 <small>各款每杯同减，折后至少 0.01 元。按最不利的退单组合计算，允许单款低于成本。仅供谈价参考，不会修改正式报价。</small>
+<details>
+<summary>对比券后实付，值得跟价吗？</summary>
+<p>只比较杯数、规格、到手时间相近的方案。填入用券后含配送和包装的总额，不填写平台标价。沿用上方的退单预留。</p>
+<label>其他方案最终实付总额（元）<input id="alternative" inputmode="decimal" maxlength="8" placeholder="例如 245"></label>
+<div id="decision" role="status"></div>
+<small>每杯统一优惠，向上取整到分。试算只在当前页面使用，不会发给组织者。</small>
+</details>
 </section>
 <section><h2>04　与组织者确认</h2>
 <pre id="quote">补全信息后生成对外清单。</pre>
@@ -303,6 +316,17 @@ const Batch = (() => {
     }
     return stress(r,k,low)
   }
+  function compareOffer(r,k,total) {
+    check(r.ok,'请先完成核对')
+    const budget=cents(total,'其他方案的实付总额',true)
+    const gap=r.sales-budget
+    const needed=Math.max(0,Math.ceil(gap/r.units))
+    const best=maxDiscount(r,k)
+    const possible=!!best && needed<=best.discount
+    return {gap,needed,possible,price:r.sales-r.units*needed,
+      minTotal:best?r.sales-r.units*best.discount:null,
+      outcome:possible?stress(r,k,needed):null}
+  }
   function publicText(report) {
     if (!report.ok) return ''
     return [report.title + ' · 待确认',
@@ -343,7 +367,7 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {analyze, parse, stress, maxDiscount, publicText, manifest, labels, progress, csv, cash, menu}
+  return {analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch
 </script>
@@ -423,6 +447,7 @@ function load(d) {
   $('delivery').hidden=true
   $('search').value=''
   $('drop').value='0'
+  $('alternative').value=''
   for (const k of keys) $(k).value=d[k]??''
   $('menu').replaceChildren()
   d.items.forEach(addItem)
@@ -488,6 +513,7 @@ function showStress(){
   const raw=String($('drop').value)
   const k=Number(raw)
   $('worst').textContent=''
+  $('decision').textContent=''
   if(!/^\d{1,3}$/.test(raw)||k>=report.orders.length){
     $('limit').textContent='请输入 0 到 '+(report.orders.length-1)+' 的整数'
     return
@@ -501,8 +527,18 @@ function showStress(){
   const codes=test.ranking.map(x=>x.code)
   $('worst').textContent=(codes.length?codes.slice(0,6).join('、')+(codes.length>6?' 等 '+codes.length+' 单':'')+' 退出后':'无人退出时')+
     '，按此情景最低结余 '+cash(test.after)+'，目标 '+cash(r.goal)+'。'
+  const offer=$('alternative').value.trim()
+  if(!offer)return
+  try{
+    const c=Batch.compareOffer(r,k,offer)
+    $('decision').textContent=c.minTotal===null?
+      '当前价格在预留退单后已不达标，请先确认参与人数。':
+      c.gap<=0?'本单已经不高于对方实付，价差 '+cash(-c.gap)+'，无需再降。':
+      c.possible?'每杯再减 '+cash(c.needed)+' 可跟价，总价 '+cash(c.price)+'。预留退单后最低结余 '+cash(c.outcome.after)+'。':
+      '不建议跟价。保持目标时，整单最低可报 '+cash(c.minTotal)+'，高于对方实付。'
+  }catch(e){$('decision').textContent=e.message}
 }
-$('drop').oninput=e=>{e.stopPropagation();showStress()}
+$('drop').oninput=$('alternative').oninput=e=>{e.stopPropagation();showStress()}
 async function copyText(s,button){
   if(!s)return
   try{

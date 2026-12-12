@@ -124,3 +124,14 @@ test('one label per cup, ordered by item, omitting completed codes',()=>{
   assert.doesNotMatch(JSON.stringify(all),/cost|price|fee|margin|total/)
   assert.throws(()=>B.labels(calc({capacity:'7'})))
 })
+
+test('compare the actual basket including delivery with cent rounding',()=>{
+  const r=calc()
+  assert.equal(B.compareOffer(r,0,'74.00').needed,0)
+  assert.equal(B.compareOffer(r,0,'73.99').price,7392)
+  assert.equal(B.compareOffer(r,0,'73.91').needed,2)
+  assert.equal(B.compareOffer(r,0,'62.56').possible,true)
+  assert.equal(B.compareOffer(r,0,'62.55').possible,false)
+  assert.equal(B.compareOffer(r,2,'100').minTotal,null)
+  assert.throws(()=>B.compareOffer(r,0,'-1'))
+})

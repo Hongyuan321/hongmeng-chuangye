@@ -130,3 +130,14 @@ test('pending view and label count follow pickup changes',()=>{
   x.handoffs.children[0].children[1].onclick()
   assert.equal(x.tickets.children.length,28)
 })
+
+test('counteroffer never changes agreed prices or overwrites the quote',()=>{
+  const {ids:x}=boot(), quote=x.quote.textContent
+  x.alternative.value='245'
+  x.alternative.oninput({stopPropagation(){}})
+  assert.match(x.decision.textContent,/244\.76/)
+  x.drop.value='1'
+  x.drop.oninput({stopPropagation(){}})
+  assert.match(x.decision.textContent,/不达标/)
+  assert.equal(x.quote.textContent,quote)
+})
