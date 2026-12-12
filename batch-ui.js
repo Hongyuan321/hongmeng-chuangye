@@ -69,6 +69,11 @@ function load(d) {
   pendingOnly=false
   $('labelPreview').hidden=true
   $('tickets').replaceChildren()
+  $('slip').textContent=$('progress').textContent=$('labelCount').textContent=''
+  $('decision').textContent=$('limit').textContent=$('worst').textContent=''
+  $('manualText').value=''
+  $('handoffs').replaceChildren()
+  $('menuInfo').textContent=''
   $('workspace').hidden=false
   $('delivery').hidden=true
   $('search').value=''
@@ -288,10 +293,41 @@ $('download').onclick=()=>{
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 }
-function start(d){
-  if(!confirm('替换当前页面的团单？未保存内容会丢失，已有本机存档暂不变。'))return
+function start(d,usingMenu=false){
+  const remaining=locked?locked.orders.length-done.size:0
+  const purpose=usingMenu?'沿用 '+d.items.length+' 款饮品开新团？请重填库存、时段产能、交付信息、费用和目标。':'替换当前团单？'
+  if(!confirm([purpose,remaining?'仍有 '+remaining+' 笔待领取，请先保留领取表。':'',
+    '未保存的进度会丢失。旧存档在下次保存时才会被覆盖。'].filter(Boolean).join('\n')))return
   load(d)
   mark()
+  if(usingMenu)notice('已保留品名、编号、团价和成本。开团前请核实价格并填写本次库存、产能、费用与目标。')
+  window.scrollTo(0,0)
+}
+$('reuse').onclick=()=>{
+  try{start({items:Batch.reusable(read().items)},true)}
+  catch(e){alert(e.message)}
+}
+$('menuExport').onclick=()=>{
+  try{
+    const payload=Batch.encodeMenu(read().items)
+    const link=node('a')
+    link.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}))
+    link.download='coubei-menu.local.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+    $('menuInfo').textContent='已请求下载。菜单含成本，请确认文件已保存到私有位置。'
+  }catch(e){$('menuInfo').textContent=e.message}
+}
+$('menuChoose').onclick=()=>$('menuFile').click()
+$('menuFile').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(!file)return
+  try{
+    if(file.size>32768)throw Error('文件过大，请选择凑杯导出的菜单文件')
+    const d=Batch.decodeMenu(await file.text())
+    start(d,true)
+  }catch(err){$('menuInfo').textContent='未替换当前团单。'+err.message}
 }
 $('blank').onclick=()=>start({items:[{id:'A'}],fee:'0',goal:'0'})
 $('reset').onclick=()=>start(example())

@@ -37,6 +37,26 @@ const Batch = (() => {
     })
   }
 
+  // The menu is deliberately independent of any customer's order.
+  function reusable(items) {
+    check(Array.isArray(items) && items.length>=1 && items.length<=12, '请保留 1 至 12 款饮品')
+    const rows=items.map(i=>{
+      check(i && ['id','name','price','cost'].every(k=>typeof i[k]==='string'), '菜单字段缺失或格式不正确')
+      return {id:i.id,name:i.name,price:i.price,cost:i.cost,stock:'1'}
+    })
+    return menu(rows).map(i=>({id:i.id,name:i.name,price:(i.price/100).toFixed(2),cost:(i.cost/100).toFixed(2)}))
+  }
+  function encodeMenu(items){
+    return JSON.stringify({format:'coubei-menu-1',items:reusable(items)},null,2)
+  }
+  function decodeMenu(raw){
+    check(typeof raw==='string'&&raw.length<=32768,'菜单文件过大')
+    let d
+    try{d=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('请使用凑杯导出的菜单 JSON 文件')}
+    check(d?.format==='coubei-menu-1','不支持该菜单格式')
+    return {items:reusable(d.items)}
+  }
+
   // A line replaces the entire previous request for that code.
   // Never silently accept an incomplete paste, or merge two conflicting versions.
   function parse(text, items) {
@@ -197,6 +217,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch

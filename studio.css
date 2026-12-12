@@ -74,3 +74,17 @@ summary{cursor:pointer}
 #sandbox details>*+*{margin-top:10px}
 #sandbox details small{display:block}
 #decision:not(:empty){border-left:4px solid #79aa73;padding-left:12px}
+
+.menuFiles{padding:12px 16px;background:#e7f0e4;border-radius:12px;margin:0 0 16px}
+.menuFiles summary{font-weight:650}
+.menuFiles>*+*{margin-top:10px}
+#reuse{background:var(--ink);color:white}
+@media(max-width:460px){
+ .mast .tools{display:grid;width:100%;grid-template-columns:1fr 1fr}
+ #reuse{grid-column:1/-1}
+ .fields,.product{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .product .name{grid-column:1/-1}
+ .product button{grid-column:2;grid-row:3}
+ .product label:last-child{grid-column:1;grid-row:3}
+ .menuFiles button{flex:1 1 120px}
+}

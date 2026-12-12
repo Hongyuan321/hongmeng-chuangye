@@ -81,6 +81,20 @@ summary{cursor:pointer}
 #sandbox details>*+*{margin-top:10px}
 #sandbox details small{display:block}
 #decision:not(:empty){border-left:4px solid #79aa73;padding-left:12px}
+
+.menuFiles{padding:12px 16px;background:#e7f0e4;border-radius:12px;margin:0 0 16px}
+.menuFiles summary{font-weight:650}
+.menuFiles>*+*{margin-top:10px}
+#reuse{background:var(--ink);color:white}
+@media(max-width:460px){
+ .mast .tools{display:grid;width:100%;grid-template-columns:1fr 1fr}
+ #reuse{grid-column:1/-1}
+ .fields,.product{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .product .name{grid-column:1/-1}
+ .product button{grid-column:2;grid-row:3}
+ .product label:last-child{grid-column:1;grid-row:3}
+ .menuFiles button{flex:1 1 120px}
+}
 </style>
 </head>
 <body>
@@ -92,8 +106,15 @@ summary{cursor:pointer}
 <div class="flex mast">
 <div><small>鸿蒙创业　/　门店工具</small><h1>多品接龙</h1>
 <p>核对改单，算清结余，再按取杯码交付。</p></div>
-<div class="tools"><button id="reset">载入示例</button><button id="blank">新建团单</button></div>
+<div class="tools"><button id="reset">载入示例</button><button id="blank">空白团单</button><button id="reuse">沿用菜单开新团</button></div>
 </div>
+<details class="menuFiles">
+<summary>保存常用菜单 / 从文件开团</summary>
+<p>菜单只保留编号、品名、团价与成本。文件含内部成本，未经加密，仅供门店自己保管。请勿发到群里。</p>
+<div class="tools"><button id="menuExport">下载菜单文件</button>
+<button id="menuChoose">选择菜单文件</button><input id="menuFile" type="file" accept=".json,application/json" hidden></div>
+<div id="menuInfo" role="status"></div>
+</details>
 <div id="notice" role="status"></div>
 <div id="workspace" class="columns">
 <div>
@@ -205,6 +226,26 @@ const Batch = (() => {
         stock: count(row.stock, id + ' 可做杯数')
       }
     })
+  }
+
+  // The menu is deliberately independent of any customer's order.
+  function reusable(items) {
+    check(Array.isArray(items) && items.length>=1 && items.length<=12, '请保留 1 至 12 款饮品')
+    const rows=items.map(i=>{
+      check(i && ['id','name','price','cost'].every(k=>typeof i[k]==='string'), '菜单字段缺失或格式不正确')
+      return {id:i.id,name:i.name,price:i.price,cost:i.cost,stock:'1'}
+    })
+    return menu(rows).map(i=>({id:i.id,name:i.name,price:(i.price/100).toFixed(2),cost:(i.cost/100).toFixed(2)}))
+  }
+  function encodeMenu(items){
+    return JSON.stringify({format:'coubei-menu-1',items:reusable(items)},null,2)
+  }
+  function decodeMenu(raw){
+    check(typeof raw==='string'&&raw.length<=32768,'菜单文件过大')
+    let d
+    try{d=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('请使用凑杯导出的菜单 JSON 文件')}
+    check(d?.format==='coubei-menu-1','不支持该菜单格式')
+    return {items:reusable(d.items)}
   }
 
   // A line replaces the entire previous request for that code.
@@ -367,7 +408,7 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch
 </script>
@@ -443,6 +484,11 @@ function load(d) {
   pendingOnly=false
   $('labelPreview').hidden=true
   $('tickets').replaceChildren()
+  $('slip').textContent=$('progress').textContent=$('labelCount').textContent=''
+  $('decision').textContent=$('limit').textContent=$('worst').textContent=''
+  $('manualText').value=''
+  $('handoffs').replaceChildren()
+  $('menuInfo').textContent=''
   $('workspace').hidden=false
   $('delivery').hidden=true
   $('search').value=''
@@ -662,10 +708,41 @@ $('download').onclick=()=>{
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),5000)
 }
-function start(d){
-  if(!confirm('替换当前页面的团单？未保存内容会丢失，已有本机存档暂不变。'))return
+function start(d,usingMenu=false){
+  const remaining=locked?locked.orders.length-done.size:0
+  const purpose=usingMenu?'沿用 '+d.items.length+' 款饮品开新团？请重填库存、时段产能、交付信息、费用和目标。':'替换当前团单？'
+  if(!confirm([purpose,remaining?'仍有 '+remaining+' 笔待领取，请先保留领取表。':'',
+    '未保存的进度会丢失。旧存档在下次保存时才会被覆盖。'].filter(Boolean).join('\n')))return
   load(d)
   mark()
+  if(usingMenu)notice('已保留品名、编号、团价和成本。开团前请核实价格并填写本次库存、产能、费用与目标。')
+  window.scrollTo(0,0)
+}
+$('reuse').onclick=()=>{
+  try{start({items:Batch.reusable(read().items)},true)}
+  catch(e){alert(e.message)}
+}
+$('menuExport').onclick=()=>{
+  try{
+    const payload=Batch.encodeMenu(read().items)
+    const link=node('a')
+    link.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}))
+    link.download='coubei-menu.local.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+    $('menuInfo').textContent='已请求下载。菜单含成本，请确认文件已保存到私有位置。'
+  }catch(e){$('menuInfo').textContent=e.message}
+}
+$('menuChoose').onclick=()=>$('menuFile').click()
+$('menuFile').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(!file)return
+  try{
+    if(file.size>32768)throw Error('文件过大，请选择凑杯导出的菜单文件')
+    const d=Batch.decodeMenu(await file.text())
+    start(d,true)
+  }catch(err){$('menuInfo').textContent='未替换当前团单。'+err.message}
 }
 $('blank').onclick=()=>start({items:[{id:'A'}],fee:'0',goal:'0'})
 $('reset').onclick=()=>start(example())

@@ -135,3 +135,18 @@ test('compare the actual basket including delivery with cent rounding',()=>{
   assert.equal(B.compareOffer(r,2,'100').minTotal,null)
   assert.throws(()=>B.compareOffer(r,0,'-1'))
 })
+
+test('menu export contains only reusable product data',()=>{
+ const payload=B.encodeMenu(items.map(i=>({...i,code:'K01',done:true,pickup:'东门',stock:'99'})))
+ assert.doesNotMatch(payload,/K01|done|东门|stock|pickup/)
+ const next=B.decodeMenu(payload)
+ assert.deepEqual(next.items[0],{id:'A',name:'奶茶',price:'10.00',cost:'6.50'})
+ assert.equal(B.encodeMenu(next.items),payload)
+})
+test('invalid menu never becomes an order',()=>{
+ for(const raw of ['bad','null','{}','x'.repeat(32769),...[
+  [],null,[null],[items[0],items[0]],[{...items[0],cost:-1}],[{...items[0],price:'0'}],[{...items[0],id:'Z'}]
+ ].map(items=>JSON.stringify({format:'coubei-menu-1',items}))])assert.throws(()=>B.decodeMenu(raw))
+ const d=B.decodeMenu(JSON.stringify({format:'coubei-menu-1',items,pickup:'wrong',text:'J1 A1',reviewed:true}))
+ assert.deepEqual(Object.keys(d),['items'])
+})

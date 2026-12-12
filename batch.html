@@ -15,8 +15,15 @@
 <div class="flex mast">
 <div><small>鸿蒙创业　/　门店工具</small><h1>多品接龙</h1>
 <p>核对改单，算清结余，再按取杯码交付。</p></div>
-<div class="tools"><button id="reset">载入示例</button><button id="blank">新建团单</button></div>
+<div class="tools"><button id="reset">载入示例</button><button id="blank">空白团单</button><button id="reuse">沿用菜单开新团</button></div>
 </div>
+<details class="menuFiles">
+<summary>保存常用菜单 / 从文件开团</summary>
+<p>菜单只保留编号、品名、团价与成本。文件含内部成本，未经加密，仅供门店自己保管。请勿发到群里。</p>
+<div class="tools"><button id="menuExport">下载菜单文件</button>
+<button id="menuChoose">选择菜单文件</button><input id="menuFile" type="file" accept=".json,application/json" hidden></div>
+<div id="menuInfo" role="status"></div>
+</details>
 <div id="notice" role="status"></div>
 <div id="workspace" class="columns">
 <div>
