@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+coubei-pickup*.csv
+local-data/
+*.local.csv
+*.local.json
+*.log
