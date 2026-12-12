@@ -119,6 +119,33 @@ const Batch = (() => {
     return {...parsed, orders, title, pickup, rows, sales, costs, fee, goal, balance, units, issues,
       tolerance, worst: exposed[0], ok: !issues.length}
   }
+  // For a given uniform discount, the worst case removes the k largest
+  // positive contributions. The ranking can change as the discount changes.
+  function stress(r, k, discount = 0) {
+    check(!r.invalid && r.orders?.length, '请先核对接龙')
+    check(Number.isInteger(k) && k>=0 && k<r.orders.length,'须保留至少一单')
+    check(Number.isSafeInteger(discount) && discount>=0 &&
+      r.rows.every(i => !i.qty || discount < i.price), '折后每杯需至少一分钱')
+    const ranking = r.orders.map(o=>({code:o.code, quantity:o.quantity, lost:o.margin-o.quantity*discount}))
+      .filter(o=>o.lost>0).sort((a,b)=>b.lost-a.lost).slice(0,k)
+    const before = r.balance - discount*r.units
+    const after = ranking.reduce((v,o)=>v-o.lost,before)
+    return {before, after, discount, ranking, safe:after>=r.goal}
+  }
+  function maxDiscount(r,k) {
+    check(r.ok, '当前订单未达标')
+    const baseline = stress(r,k)
+    if(!baseline.safe) return null
+    let low=0, high=Math.min(...r.rows.filter(i=>i.qty).map(i=>i.price))-1
+    // Every possible retained set has a positive cup count, so the
+    // minimum retained contribution is monotone in the discount.
+    while(low<high) {
+      const mid=Math.ceil((low+high)/2)
+      if(stress(r,k,mid).safe) low=mid
+      else high=mid-1
+    }
+    return stress(r,k,low)
+  }
   function publicText(report) {
     if (!report.ok) return ''
     return [report.title + ' · 待确认',
@@ -142,6 +169,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {analyze, parse, publicText, manifest, progress, csv, cash, menu}
+  return {analyze, parse, stress, maxDiscount, publicText, manifest, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch

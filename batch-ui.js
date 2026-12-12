@@ -67,6 +67,7 @@ function load(d) {
   $('workspace').hidden=false
   $('delivery').hidden=true
   $('search').value=''
+  $('drop').value='0'
   for (const k of keys) $(k).value=d[k]??''
   $('menu').replaceChildren()
   d.items.forEach(addItem)
@@ -82,6 +83,7 @@ function changed(e) {
 function render() {
   const d = read()
   report=null
+  $('sandbox').hidden=true
   $('issues').textContent=$('totals').textContent=$('formula').textContent=$('risk').textContent=''
   $('quote').textContent='核对完成后生成对外清单。'
   $('printPage').textContent=''
@@ -114,9 +116,38 @@ function render() {
     '结余达标最多能承受任意 '+r.tolerance+' 单退出。若 '+r.worst.code+' 单独退出，剩余结余 '+cash(r.balance-r.worst.margin)+'。':
     '先解决待核对项，再评估整笔退单风险。'
   if (!r.ok) return
+  $('sandbox').hidden=false
+  $('drop').max=String(r.orders.length-1)
+  $('reserves').replaceChildren()
+  for(const k of [0,1,2,3].filter(k=>k<r.orders.length)){
+    const b=node('button',k===0?'无人退出':'退出 '+k+' 单')
+    b.onclick=()=>{$('drop').value=String(k);showStress()}
+    $('reserves').append(b)
+  }
+  showStress()
   $('quote').textContent=$('printPage').textContent=Batch.publicText(r)
   $('lock').disabled=$('copy').disabled=$('print').disabled=false
 }
+function showStress(){
+  if(!report?.ok)return
+  const raw=$('drop').value
+  const k=Number(raw)
+  $('worst').textContent=''
+  if(!/^\d{1,3}$/.test(raw)||k>=report.orders.length){
+    $('limit').textContent='请输入 0 到 '+(report.orders.length-1)+' 的整数'
+    return
+  }
+  const r=report
+  const best=Batch.maxDiscount(r,k)
+  const test=best||Batch.stress(r,k)
+  $('limit').textContent=best?
+    '每杯最多再让 '+cash(best.discount)+'，原单共省 '+cash(best.discount*r.units)+'。':
+    '当前价格也无法覆盖这次退单，最坏情况下还差 '+cash(r.goal-test.after)+'。'
+  const codes=test.ranking.map(x=>x.code)
+  $('worst').textContent=(codes.length?codes.slice(0,6).join('、')+(codes.length>6?' 等 '+codes.length+' 单':'')+' 退出后':'无人退出时')+
+    '，按此情景最低结余 '+cash(test.after)+'，目标 '+cash(r.goal)+'。'
+}
+$('drop').oninput=e=>{e.stopPropagation();showStress()}
 async function copyText(s,button){
   if(!s)return
   try{

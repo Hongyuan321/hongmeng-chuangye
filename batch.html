@@ -49,6 +49,15 @@
 <div id="prep"></div><div id="risk"></div>
 <small>假设整单费用固定、未开工且取消后能省下单杯成本。结余未扣未填的费用，不能视为净利润。</small>
 </section>
+<section id="sandbox" hidden>
+<div class="flex"><h2>最多还能让多少？</h2><small>仅在店内试算</small></div>
+<label>预留整单退出数（至少保留一单）
+<input type="number" min="0" step="1" id="drop" value="0" inputmode="numeric"></label>
+<div id="reserves" class="tools"></div>
+<div id="limit" role="status"></div>
+<div id="worst"></div>
+<small>各款每杯同减，折后至少 0.01 元。按最不利的退单组合计算，允许单款低于成本。仅供谈价参考，不会修改正式报价。</small>
+</section>
 <section><h2>04　与组织者确认</h2>
 <pre id="quote">补全信息后生成对外清单。</pre>
 <div class="tools"><button id="copy" disabled>复制报价</button><button id="print" disabled>打印报价</button></div>

@@ -81,3 +81,35 @@ test('worst dropout matches every nonempty subset across targets',()=>{
     assert.equal(r.tolerance,mins.filter(n=>n>=r.goal).length-1)
   }
 })
+test('maximum uniform discount matches exhaustive orders and cents',()=>{
+  const menu=[{...items[0],price:'0.21',cost:'0.08'},{...items[1],price:'0.33',cost:'0.04'}]
+  for(let i=1;i<=24;i++){
+    const r=calc({items:menu,goal:(i/100).toFixed(2),fee:'0.02',text:'J1 A3\nJ2 B1\nJ3 A B\nJ4 A2 B2'})
+    for(let k=0;k<4;k++){
+      let expected=null
+      for(let discount=0;discount<21;discount++){
+        let floor=Infinity
+        for(let mask=0;mask<16;mask++){
+          const retained=r.orders.filter((o,j)=>!(mask&(1<<j)))
+          if(retained.length<4-k)continue
+          floor=Math.min(floor,retained.reduce((s,o)=>s+o.margin-o.quantity*discount,-r.fee))
+        }
+        assert.equal(B.stress(r,k,discount).after,floor)
+        if(floor>=r.goal)expected=discount
+      }
+      assert.equal(B.maxDiscount(r,k)?.discount??null,expected)
+    }
+  }
+})
+test('stress preserves public quote and never grants negative discount',()=>{
+  const r=calc(), before=B.publicText(r)
+  assert.equal(B.maxDiscount(r,2),null)
+  assert.equal(B.maxDiscount(r,0).discount,143)
+  assert.throws(()=>B.stress(r,3))
+  assert.throws(()=>B.stress(r,0,800))
+  assert.equal(B.publicText(r),before)
+})
+test('negative-margin dropout does not worsen worst case',()=>{
+  const r=calc({items:[items[0],{...items[1],cost:'8.20'}],goal:'0'})
+  assert.ok(B.stress(r,2).ranking.every(x=>x.lost>0))
+})

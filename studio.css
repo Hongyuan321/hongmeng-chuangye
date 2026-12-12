@@ -51,3 +51,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 summary{cursor:pointer}
 @media(max-width:780px){.columns{display:block}.wrap{max-width:570px}.mast{padding:20px 0}section{padding:17px}nav a{padding:7px 8px;font-size:14px}.product input{padding:9px 7px}.product button{font-size:13px;padding:8px}header .wrap{padding:10px 0}}
 @media print{body{background:white;color:black}header,main,dialog{display:none!important}#printPage{display:block!important;font-size:15pt}}
+#limit{background:#ecf6e1;color:#173d2a;font-size:17px;font-weight:700;padding:14px;border-radius:12px}
+#worst{font-size:14px;overflow-wrap:anywhere}
+#drop{max-width:160px}
+#reserves button{font-size:13px;padding:8px 10px}

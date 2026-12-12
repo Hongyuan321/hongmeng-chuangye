@@ -1,0 +1,98 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const vm=require('node:vm')
+const Batch=require('./batch-core')
+
+// Minimal DOM fixture. Unknown ids throw so markup and controller cannot drift.
+// Run the real controller and use a second context to exercise reloading.
+function boot(data=new Map()) {
+  class Element {
+    constructor(tag){
+      this.tag=tag
+      this.children=[]
+      this.dataset={}
+      this.style={}
+      this.value=''
+      this.checked=false
+      this.hidden=false
+      this.textContent=''
+    }
+    append(...nodes){this.children.push(...nodes)}
+    replaceChildren(...nodes){this.children=nodes}
+    setAttribute(k,v){this[k]=v}
+    querySelectorAll(tag){return this.children.flatMap(c=>c.tag===tag?[c]:c.querySelectorAll(tag))}
+  }
+  const html=fs.readFileSync(__dirname+'/batch.html','utf8')
+  const ids={}
+  for(const match of html.matchAll(/<(\w+)[^>]*\sid="([^"]+)"/g)){
+    if(ids[match[2]])throw Error('Duplicate '+match[2])
+    ids[match[2]]=new Element(match[1])
+  }
+  const document={
+    createElement:t=>new Element(t),
+    getElementById:id=>{if(!ids[id])throw Error('Missing '+id);return ids[id]}
+  }
+  const localStorage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}
+  const alerts=[]
+  const window={scrollTo(){},addEventListener(){}}
+  vm.runInNewContext(fs.readFileSync(__dirname+'/batch-ui.js','utf8'),
+    {document,window,localStorage,alert:s=>alerts.push(s),confirm:()=>true,Batch})
+  return {ids,alerts,update:k=>ids.workspace.oninput({target:ids[k]})}
+}
+test('rehearsal amounts and guarded quote',()=>{
+  const {ids:x,update}=boot()
+  assert.equal(x.balance.textContent,'¥80.50')
+  assert.match(x.totals.textContent,/6 单 · 28 杯/)
+  assert.match(x.limit.textContent,/0.55/)
+  const before=x.quote.textContent
+  x.drop.value='1'
+  x.drop.oninput({stopPropagation(){}})
+  assert.match(x.limit.textContent,/6.50/)
+  assert.equal(x.quote.textContent,before)
+  x.text.value+='\nK01 A3 B2'
+  update('text')
+  assert.equal(x.copy.disabled,true)
+  assert.equal(x.printPage.textContent,'')
+  x.reviewed.checked=true
+  update('reviewed')
+  assert.equal(x.copy.disabled,false)
+  assert.equal(x.balance.textContent,'¥77.00')
+  x.text.value+='\nK01 取消'
+  update('text')
+  assert.equal(x.reviewed.checked,false)
+  assert.equal(x.balance.textContent,'¥58.50')
+  assert.equal(x.lock.disabled,true)
+})
+test('handoff, manual save, reload and undo',()=>{
+  const data=new Map()
+  const {ids:x}=boot(data)
+  x.lock.onclick()
+  x.search.value='K01'
+  x.search.oninput()
+  assert.equal(x.handoffs.children.length,1)
+  x.handoffs.children[0].children[1].onclick()
+  x.save.onclick()
+  const {ids:y,alerts}=boot(data)
+  assert.equal(y.workspace.hidden,true)
+  assert.match(y.progress.textContent,/1 \/ 6 单，共 6 杯/)
+  y.unlock.onclick()
+  assert.equal(alerts.length,1)
+  assert.equal(y.workspace.hidden,true)
+  y.handoffs.children[0].children[1].onclick()
+  y.unlock.onclick()
+  assert.equal(y.workspace.hidden,false)
+  y.remove.onclick()
+  assert.equal(data.size,0)
+})
+test('invalid paste clears every stale output and blocks delivery',()=>{
+  const {ids:x,update}=boot()
+  x.text.value+='\nK07 A?'
+  update('text')
+  assert.equal(x.print.disabled,true)
+  assert.equal(x.copy.disabled,true)
+  assert.equal(x.sandbox.hidden,true)
+  assert.equal(x.printPage.textContent,'')
+  assert.equal(x.balance.textContent,'—')
+  assert.match(x.issues.textContent,/第 7 行/)
+})
