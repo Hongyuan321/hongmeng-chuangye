@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>凑杯 · 试点复盘</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#153e34;--sub:#50665e;--bg:#f5f5ef;--line:#dfe5dc;--lime:#d0f68a;--light:#edf4e9}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+[hidden],#printPage{display:none!important}
+.wrap{width:min(1120px,92%);margin:auto}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header .wrap{min-height:74px}
+.flex,.tools,nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.flex{justify-content:space-between}
+a{text-decoration:none;color:inherit}
+.logo{font-size:22px;font-weight:800}.logo span{color:#348563}
+nav{gap:4px}nav a{padding:8px 12px;border-radius:12px}nav a[aria-current]{background:var(--ink);color:white}
+.mast{padding:32px 0 20px}h1,h2,p{margin:0}
+h1{font-size:clamp(29px,4vw,42px);line-height:1.4;letter-spacing:-1px}
+h2{font-size:18px}
+p,small,label{color:var(--sub)}small,.muted{font-size:13px}
+.columns,.fields,.product{display:grid;grid-template-columns:1.12fr 1fr;gap:20px;align-items:start}
+.columns>*,.fields>*,.product>*{min-width:0}
+section,dialog{background:white;border:1px solid var(--line);border-radius:20px;padding:24px;margin-bottom:18px}
+dialog{margin:auto;width:min(440px,90%)}dialog::backdrop{background:#09271c77}
+section>*+*,dialog>*+*{margin-top:14px}
+.fields{grid-template-columns:repeat(2,1fr);gap:12px}.wide{grid-column:1/-1}
+.product{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px;border-top:1px dashed #c9d6cb;padding-top:14px}
+.product .name{grid-column:span 2}.product button{align-self:end}
+input,button,textarea{border-radius:10px;font:inherit;line-height:1.5;color:inherit;padding:10px 12px;border:1px solid #cdd9ce}
+input:not([type=checkbox]),textarea{display:block;font-size:16px;width:100%;margin-top:5px;color:var(--ink);background:#fafbf8}
+textarea{resize:vertical}
+label{display:block;font-size:14px}
+button{background:var(--light);color:var(--ink);font-weight:650;border:0;cursor:pointer;min-height:42px}
+button:disabled{opacity:.45;cursor:default}
+button:hover:not(:disabled){filter:brightness(.94)}
+:focus-visible{outline:3px solid #408261;outline-offset:2px}
+button.primary{background:var(--ink);color:white;width:100%;padding:14px}
+.hero{background:#113f35;color:white;border:none}
+.hero small,.hero #formula{color:#d0e6d9}
+#balance{font-size:clamp(28px,4vw,42px);letter-spacing:-1px;line-height:1.2;font-weight:750;color:var(--lime);overflow-wrap:anywhere}
+#flag{font-size:13px;border:1px solid #ffffff66;border-radius:16px;padding:2px 10px}
+#issues:not(:empty){padding-top:12px;color:#ffdfaa;border-top:1px solid #ffffff36;white-space:pre-line;max-height:200px;overflow:auto}
+#meter{height:7px;border-radius:8px;overflow:hidden;background:#ffffff2e}
+#bar{height:100%;background:var(--lime)}
+#risk:not(:empty),#reviewBox,#notice:not(:empty){background:#fff3d9;color:#764700;padding:12px 14px;border-radius:12px}
+#notice:not(:empty){margin-bottom:16px}
+#changes{max-height:130px;overflow:auto;font-size:14px}
+#changes:empty{display:none}
+#reviewed{accent-color:var(--ink);width:18px;height:18px;vertical-align:middle}
+#quote,#slip{background:#f6f8f4;padding:16px;border-radius:12px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+#prep>div,#handoffs>div{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#handoffs button{min-width:100px}#handoffs .done{background:#f6f8f5;color:#63756d}
+.save{margin:8px 0}main.wrap{padding-bottom:40px}
+summary{cursor:pointer}
+@media(max-width:780px){.columns{display:block}.wrap{max-width:570px}.mast{padding:20px 0}section{padding:17px}nav a{padding:7px 8px;font-size:14px}.product input{padding:9px 7px}.product button{font-size:13px;padding:8px}header .wrap{padding:10px 0}}
+@media print{body{background:white;color:black}header,main,dialog{display:none!important}#printPage{display:block!important;font-size:15pt}}
+#limit{background:#ecf6e1;color:#173d2a;font-size:17px;font-weight:700;padding:14px;border-radius:12px}
+#worst{font-size:14px;overflow-wrap:anywhere}
+#drop{max-width:160px}
+#reserves button{font-size:13px;padding:8px 10px}
+
+textarea{white-space:pre;overflow:auto;font-family:ui-monospace,monospace}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stats div{border-radius:12px;padding:12px;background:#f1f6ef;overflow-wrap:anywhere}
+.stats strong{display:block;font-size:20px}
+#diagnosis,#quality{white-space:pre-line}
+#error{color:#973a1d;white-space:pre-line;max-height:165px;overflow:auto}
+#importFile{font-size:13px}
+</style>
+</head>
+<body>
+<header><div class="wrap flex"><a class="logo" href="index.html"><span>◒</span> 凑杯</a><nav><a href="index.html">单品报价</a><a href="batch.html">多品接龙</a><a aria-current="page" href="pilot.html">试点复盘</a></nav></div></header>
+<main class="wrap">
+<div class="mast"><small>鸿蒙创业　/　学生团队</small><h1>这周的拜访，值得再做吗？</h1><p>把没有成交的店也算进去，分别看现金、时间和复用。</p></div>
+<div class="columns">
+<div>
+<section>
+<div class="flex"><h2>01　录入试点记录</h2><button id="sample">载入模拟数据</button></div>
+<p>每店每轮一行，使用匿名编号。只在本机计算，不自动保存。首次打开显示虚构数据。</p>
+<div class="tools"><button id="template">下载空表</button><button id="wipe">清空内容</button></div>
+<label>导入 UTF-8 CSV 或制表符文件<input type="file" id="importFile" accept=".csv,.txt,.tsv"></label>
+<label>也可以从电子表格连同表头复制过来<textarea rows="8" id="data" spellcheck="false" maxlength="500000"></textarea></label>
+<small id="origin"></small><div id="error" role="alert"></div>
+<details><summary>怎么记，才能少算错？</summary><p>同一轮同一门店只能出现一次。报价、实收、总分钟、交通等支出必填，没有就记 0。若尚未报价，报价记 0。总分钟含未成交拜访、往返、培训和售后，开发工时另填。对照用时、差额、次周复用未观测时留空，确认没复用才填 0。收入按扣除退款后的实际收款填报，本版不处理净退款为负的门店。请勿记录真实姓名或电话。</p></details>
+</section>
+<section><h2>02　你的时间成本</h2>
+<div class="fields">
+<label>每小时估值（元）<input id="hour" value="20" inputmode="decimal"></label>
+<label>本轮开发分钟数<input id="dev" value="0" inputmode="numeric"></label>
+<label class="wide">本轮其他固定费用（元）<input id="fixed" value="0" inputmode="decimal"></label>
+</div>
+<small>时间估值由你决定。固定费用可填打印、物料、服务费等，勿与各店支出重复。</small>
+</section>
+</div>
+<div id="result" hidden>
+<section class="hero" aria-live="polite"><div class="flex"><small>扣除所填时间成本后</small><strong id="label"></strong></div><div id="balance"></div><p id="formula"></p><div id="diagnosis"></div></section>
+<section><h2>03　成交与独立复用</h2><div class="stats" id="stats"></div><p id="repeat"></p></section>
+<section><h2>04　效率与准确度</h2><div id="quality"></div>
+<small>正数表示节省时间，负数表示变慢。仅将差额为零的配对计入节时中位数。复用率以完成次周回访的付费门店为分母。</small></section>
+</div>
+</div>
+</main>
+<script>
+'use strict'
+const header="日期,匿名门店编号,上月团单数,起始杯数,最终杯数,原方式秒数,工具秒数,与人工复算差额元,重报次数,服务报价元,实收元,获客与交付总分钟,交通等支出元,次周自主复用次数,拒绝或成交原因"
+const sample="日期,匿名门店编号,上月团单数,起始杯数,最终杯数,原方式秒数,工具秒数,与人工复算差额元,重报次数,服务报价元,实收元,获客与交付总分钟,交通等支出元,次周自主复用次数,拒绝或成交原因\n2026-12-01,S01,4,30,28,250,130,0,1,49,49,90,6,1,模拟成交\n2026-12-02,S02,1,16,14,180,205,0,0,49,0,50,4,0,模拟固定团价\n2026-12-03,S03,0,,,,,,,0,0,40,3,,模拟无需求\n2026-12-04,S04,3,22,20,260,140,0,1,49,0,60,5,,模拟暂缓"
+
+function records(raw){
+  if(raw.length>500000)throw Error('请分批导入，每次最多 50 万字符')
+  const text=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')
+  const sep=text.split('\n',1)[0].includes('\t')?'\t':','
+  const rows=[]
+  let row=[], value='', quoted=false, closed=false
+  for(let i=0;i<=text.length;i++){
+    const ch=i===text.length?'\n':text[i]
+    if(quoted){
+      if(ch!=='"') value+=ch
+      else if(text[i+1]==='"'){value+='"'; i++}
+      else {quoted=false;closed=true}
+    }else if(ch===sep||ch==='\n'){
+      row.push(value.trim())
+      value='';closed=false
+      if(ch==='\n'){
+        if(row.some(Boolean))rows.push(row)
+        row=[]
+      }
+    }else if(ch==='"'&&!value&&!closed)quoted=true
+    else if(closed||ch==='"')throw Error('第 '+(rows.length+1)+' 条记录引号格式有误')
+    else value+=ch
+  }
+  if(quoted)throw Error('引号未闭合，请检查备注列')
+  if(rows[0]?.length!==15||rows[0].join(',')!==header)throw Error('请使用空表的全部 15 列并保留原始顺序')
+  if(rows.length<2)throw Error('请至少添加一家门店')
+  if(rows.length>1001)throw Error('每批最多 1000 家')
+  return rows.slice(1)
+}
+function amount(s,name,whole=false){
+  const pattern=whole?/^\d{1,6}$/:/^\d{1,6}(\.\d{1,2})?$/
+  if(!pattern.test(s))throw Error(name+'请填非负'+(whole?'整数':'金额，最多两位小数')+'，整数部分不超过六位')
+  return whole?Number(s):Math.round(Number(s)*100)
+}
+function summarize(raw,hour='20',dev='0',fixed='0'){
+  const wage=amount(hour,'时间估值'),development=amount(dev,'开发分钟',true)
+  let spend=amount(fixed,'固定费用'),income=0,minutes=0,paid=0,offered=0,followed=0,repeat=0,errors=0,missing=0,checked=0
+  const ids=new Set(), times=[]
+  const data=records(raw)
+  const names=header.split(',')
+  data.forEach((r,i)=>{
+    const prefix='第 '+(i+2)+' 条 · '
+    if(r.length!==15)throw Error(prefix+'应为 15 列，实际 '+r.length+' 列')
+    const id=r[1].toUpperCase()
+    if(!/^[A-Z][A-Z0-9_-]{0,11}$/.test(id))throw Error(prefix+'门店编号请用字母开头的短码，如 S01')
+    if(ids.has(id))throw Error(prefix+'门店重复，请把同一家店的记录合并')
+    ids.add(id)
+    const value=k=>amount(r[k],prefix+names[k],![7,9,10,12].includes(k))
+    for(const k of [2,3,4,8])if(r[k]!=='')value(k)
+    const price=value(9), take=value(10)
+    if(take>0&&price===0)throw Error(prefix+'已有实收，请补填对应服务报价')
+    if(price>0)offered++
+    income+=take
+    minutes+=value(11)
+    spend+=value(12)
+    const reuse=r[13]===''?null:value(13)
+    if(take>0){
+      paid++
+      if(reuse!==null){followed++;if(reuse>0)repeat++}
+    }
+    if((r[5]==='')!==(r[6]===''))throw Error(prefix+'两组计时须同时填或同时留空')
+    const diff=r[7]===''?null:amount(r[7].replace(/^-/,'')||'?',prefix+'复算差额')
+    if(diff!==null){checked++;if(diff!==0)errors++}
+    if(r[5]!==''){
+      const old=value(5),now=value(6)
+      if(!old||!now)throw Error(prefix+'计时必须大于 0 秒')
+      if(diff===0)times.push(old-now)
+      if(diff===null)missing++
+    }
+  })
+  times.sort((a,b)=>a-b)
+  const median=times.length?(times[Math.floor((times.length-1)/2)]+times[Math.floor(times.length/2)])/2:null
+  const labor=Math.round((minutes+development)*wage/60)
+  const cash=income-spend, net=cash-labor
+  return {visits:data.length,offered,paid,followed,repeat,minutes,development,income,spend,cash,labor,net,
+    breakEven:paid?Math.ceil((spend+labor)/paid):null,errors,checked,missing,median,pairs:times.length}
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+const money=n=>(n<0?'−':'')+'¥'+(Math.abs(n)/100).toFixed(2)
+const ratio=(a,b)=>b?a+' / '+b+' · '+(100*a/b).toFixed(1)+'%':'暂无分母'
+function update(){
+  el('result').hidden=true
+  el('error').textContent=''
+  const raw=el('data').value
+  const demo=raw.includes('模拟')||raw.trim()===sample
+  el('origin').textContent=demo?'含模拟记录 · 不代表真实成交':'本地输入 · 请自行核实真实性'
+  try{
+    const r=summarize(raw,el('hour').value,el('dev').value,el('fixed').value)
+    el('label').textContent=demo?'演示':'本轮试算'
+    el('balance').textContent=money(r.net)
+    el('formula').textContent='实收 '+money(r.income)+' − 现金支出 '+money(r.spend)+' − 时间估值 '+money(r.labor)
+    el('diagnosis').textContent=(r.paid?'若成交家数与成本不变，平均每家需实收 '+money(r.breakEven)+' 才能持平。':'没有付费样本，暂时无法估计每家保本价。')+
+      '\n'+(r.errors?'存在复算差异，优先排查差异再推广。':!r.paid?'先查清未成交原因，保留拒绝记录。':!r.repeat?'还没有记录到付费后的独立复用。':r.net<0?'已有复用记录，先压缩获客时间或重新试价。':'继续跟踪新门店能否复现结果。')
+    el('stats').replaceChildren()
+    for(const [label,v] of [['拜访门店',r.visits+' 家'],['现金结余',money(r.cash)],['已报价 / 拜访',ratio(r.offered,r.visits)],['付费 / 已报价',ratio(r.paid,r.offered)],['拜访及交付',r.minutes+' 分钟'],['开发',r.development+' 分钟']]){
+      const box=document.createElement('div'),num=document.createElement('strong')
+      box.textContent=label;num.textContent=v;box.append(num);el('stats').append(box)
+    }
+    el('repeat').textContent='付费门店次周复用 '+ratio(r.repeat,r.followed)+'。另有 '+(r.paid-r.followed)+' 家付费店尚无回访记录。'
+    el('quality').textContent='已复算 '+r.checked+' 家，存在差额 '+r.errors+' 家。\n正确配对 '+r.pairs+' 家，节时中位数 '+(r.median===null?'暂无':r.median+' 秒')+'。\n有计时但缺少复算 '+r.missing+' 家。'
+    el('result').hidden=false
+  }catch(e){el('error').textContent=e.message}
+}
+for(const id of ['data','hour','dev','fixed'])el(id).oninput=update
+function replaceData(s){
+  if(el('data').value!==sample&&el('data').value!==header&&el('data').value.trim()&&!confirm('替换当前输入？未另存的记录将丢失。'))return
+  el('data').value=s
+  update()
+}
+el('sample').onclick=()=>replaceData(sample)
+el('wipe').onclick=()=>replaceData(header)
+el('template').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(['\uFEFF'+header+'\r\n'],{type:'text/csv;charset=utf-8'}))
+ a.download='pilot.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+el('importFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ e.target.value=''
+ try{
+   if(f.size>1500000)throw Error('文件太大，请分批')
+   const s=await f.text()
+   records(s)
+   replaceData(s)
+ }catch(error){alert('未替换当前数据。'+error.message)}
+}
+el('data').value=sample
+update()</script>
+</body>
+</html>
