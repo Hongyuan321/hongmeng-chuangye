@@ -1,0 +1,245 @@
+'use strict'
+const $ = id => document.getElementById(id)
+const keys = ['title','pickup','capacity','fee','goal','text']
+const storeKey = 'coubei.batch.v1'
+const cash = Batch.cash
+let locked = null, done = new Set(), dirty = false, report = null
+function example() {
+  return {
+    title:'青柠茶社 · 球队训练日', pickup:'周五 16:00 东门集合，提前一小时确认',
+    capacity:'45', fee:'18', goal:'65',
+    items:[
+      {id:'A',name:'茉莉鲜奶茶 · 微糖',price:'10',cost:'6.5',stock:'24'},
+      {id:'B',name:'青柠乌龙 · 少冰',price:'9',cost:'5',stock:'20'},
+      {id:'C',name:'原叶红茶 · 无糖',price:'7',cost:'4.5',stock:'12'}
+    ],
+    text:'K01 A4 B2\nK02 A3 C2\nK03 B5\nK04 A2 C2\nK05 A1 B2 C1\nK06 A2 B2'
+  }
+}
+function node(type, text, cls) {
+  const n = document.createElement(type)
+  if (text !== undefined) n.textContent = text
+  if (cls) n.className = cls
+  return n
+}
+function notice(s) { $('notice').textContent = s }
+function mark() {
+  dirty = true
+  $('state').textContent = '有未保存的修改'
+  notice('')
+}
+function addItem(item) {
+  const box = node('div',undefined,'product')
+  box.dataset.id = item.id
+  for (const [k,label] of [['name',item.id+' · 品名与规格'],['price','团价 / 杯'],['cost','成本 / 杯'],['stock','可做杯数']]) {
+    const field = node('label',label,k==='name'?'name':'')
+    const input = node('input')
+    input.dataset.key = k
+    input.value = item[k] ?? ''
+    input.maxLength = k==='name'?30:8
+    if (k!=='name') input.inputMode = k==='stock'?'numeric':'decimal'
+    field.append(input)
+    box.append(field)
+    if (k==='name') {
+      const remove = node('button','移除 '+item.id)
+      remove.onclick = () => {
+        if ($('menu').children.length===1) return alert('请保留至少一款饮品')
+        if (!confirm('移除 '+item.id+'？已有接龙请同步调整。')) return
+        box.remove()
+        changed()
+      }
+      box.append(remove)
+    }
+  }
+  $('menu').append(box)
+}
+function read() {
+  const items = Array.from($('menu').children, box => {
+    const item = {id:box.dataset.id}
+    for (const f of box.querySelectorAll('input')) item[f.dataset.key] = f.value
+    return item
+  })
+  return {...Object.fromEntries(keys.map(k=>[k,$(k).value])), items, reviewed:$('reviewed').checked}
+}
+function load(d) {
+  locked=null
+  done.clear()
+  $('workspace').hidden=false
+  $('delivery').hidden=true
+  $('search').value=''
+  for (const k of keys) $(k).value=d[k]??''
+  $('menu').replaceChildren()
+  d.items.forEach(addItem)
+  $('reviewed').checked=d.reviewed===true
+  render()
+}
+function changed(e) {
+  if (locked) return
+  if (e?.target!==$('reviewed')) $('reviewed').checked=false
+  mark()
+  render()
+}
+function render() {
+  const d = read()
+  report=null
+  $('issues').textContent=$('totals').textContent=$('formula').textContent=$('risk').textContent=''
+  $('quote').textContent='核对完成后生成对外清单。'
+  $('printPage').textContent=''
+  $('balance').textContent='—'
+  $('flag').textContent='待核对'
+  $('changes').replaceChildren()
+  $('prep').replaceChildren()
+  $('meter').hidden=$('reviewBox').hidden=true
+  $('lock').disabled=$('copy').disabled=$('print').disabled=true
+  $('add').disabled=d.items.length>=12
+  try {report=Batch.analyze(d)} catch(e){ $('issues').textContent=e.message; return }
+  const r=report
+  for (const c of r.changes) $('changes').append(node('div',c.code+' · 第 '+c.from+' 行 → 第 '+c.to+' 行'+(c.cancelled?' 已取消':' 整单替换')))
+  $('reviewBox').hidden=!r.changes.length || r.invalid===true
+  if (r.invalid) { $('issues').textContent=r.errors.join('\n');return }
+  $('balance').textContent=cash(r.balance)
+  $('flag').textContent=r.ok?'可确认':'暂缓接单'
+  $('totals').textContent=r.orders.length+' 单 · '+r.units+' 杯 / 可做 '+d.capacity+' 杯'
+  $('meter').hidden=false
+  $('bar').style.width=Math.min(100,100*r.units/Number(d.capacity))+'%'
+  $('bar').style.background=r.units>Number(d.capacity)?'#f8bb88':''
+  $('formula').textContent='收入 '+cash(r.sales)+' − 单杯成本合计 '+cash(r.costs)+' − 整单费用 '+cash(r.fee)
+  $('issues').textContent=r.issues.join('\n')
+  for(const row of r.rows){
+    const line=node('div',undefined,'flex')
+    line.append(node('span',row.id+'　'+row.name),node('strong',row.qty+' / '+row.stock+' 杯'))
+    $('prep').append(line)
+  }
+  $('risk').textContent=r.ok?
+    '结余达标最多能承受任意 '+r.tolerance+' 单退出。若 '+r.worst.code+' 单独退出，剩余结余 '+cash(r.balance-r.worst.margin)+'。':
+    '先解决待核对项，再评估整笔退单风险。'
+  if (!r.ok) return
+  $('quote').textContent=$('printPage').textContent=Batch.publicText(r)
+  $('lock').disabled=$('copy').disabled=$('print').disabled=false
+}
+async function copyText(s,button){
+  if(!s)return
+  try{
+    await navigator.clipboard.writeText(s)
+    const label=button.textContent
+    button.textContent='已复制'
+    setTimeout(()=>{button.textContent=label},1500)
+  }catch{
+    $('manualText').value=s
+    $('manual').showModal()
+    $('manualText').select()
+  }
+}
+function showDelivery(){
+  $('workspace').hidden=true
+  $('delivery').hidden=false
+  $('slip').textContent=locked.summary
+  $('printPage').textContent=locked.summary
+  $('handoffs').replaceChildren()
+  const term=$('search').value.trim().toUpperCase()
+  const p=Batch.progress(locked,done)
+  $('progress').textContent='已领 '+p.count+' / '+p.total+' 单，共 '+p.units+' 杯'
+  for(const o of locked.orders){
+    if(!o.code.includes(term))continue
+    const taken=done.has(o.code)
+    const card=node('div',undefined,taken?'flex done':'flex')
+    const info=node('div')
+    info.append(node('strong',o.code+'　'+o.parts),node('p',o.quantity+' 杯 · '+cash(o.total)))
+    const b=node('button',taken?'已领 · 撤销':'确认领取')
+    b.setAttribute('aria-label',o.code+' '+b.textContent)
+    b.onclick=()=>{
+      if(taken){
+        if(!confirm('撤销 '+o.code+' 的领取标记？'))return
+        done.delete(o.code)
+      }else done.add(o.code)
+      mark()
+      showDelivery()
+    }
+    card.append(info,b)
+    $('handoffs').append(card)
+  }
+  if(!$('handoffs').children.length)$('handoffs').append(node('p','未找到匹配取杯码'))
+}
+$('workspace').oninput=changed
+$('add').onclick=()=>{
+  const id=Array.from('ABCDEFGHIJKL').find(c=>!read().items.some(x=>x.id===c))
+  if(!id)return
+  addItem({id})
+  changed()
+  $('menu').lastElementChild.querySelector('input').focus()
+}
+$('request').onclick=()=>{
+  try{
+    const d=read()
+    if(!d.title.trim()||!d.pickup.trim())throw Error('请先填写团单名称和交付说明')
+    const menu=Batch.menu(d.items)
+    copyText([d.title+' · 意向接龙',...menu.map(i=>i.id+' '+i.name+' '+cash(i.price)+'/杯'),d.pickup,
+      '请用唯一取杯码，每行一单，如 K01 '+menu[0].id+'2。改单请用同码重发全部品项，取消请发 K01 取消。最终以门店确认为准。'].join('\n'),$('request'))
+  }catch(e){alert(e.message)}
+}
+$('copy').onclick=()=>copyText(Batch.publicText(report),$('copy'))
+$('print').onclick=()=>{if(report?.ok)window.print()}
+$('lock').onclick=()=>{
+  render()
+  if(!report?.ok)return
+  locked=Batch.manifest(report)
+  mark()
+  showDelivery()
+  window.scrollTo(0,0)
+}
+$('search').oninput=showDelivery
+$('unlock').onclick=()=>{
+  if(done.size)return alert('已有领取记录。请先核实并逐笔撤销领取，或导出记录后新建团单。')
+  locked=null
+  $('search').value=''
+  $('workspace').hidden=false
+  $('delivery').hidden=true
+  mark()
+  render()
+}
+$('download').onclick=()=>{
+  const link=node('a')
+  link.href=URL.createObjectURL(new Blob([Batch.csv(locked,done)],{type:'text/csv;charset=utf-8'}))
+  link.download='coubei-pickup.csv'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+function start(d){
+  if(!confirm('替换当前页面的团单？未保存内容会丢失，已有本机存档暂不变。'))return
+  load(d)
+  mark()
+}
+$('blank').onclick=()=>start({items:[{id:'A'}],fee:'0',goal:'0'})
+$('reset').onclick=()=>start(example())
+$('save').onclick=()=>{
+  try{
+    localStorage.setItem(storeKey,JSON.stringify({input:read(),locked:!!locked,done:[...done]}))
+    dirty=false
+    $('state').textContent='已保存 · '+new Date().toLocaleTimeString()
+    notice('')
+  }catch{alert('本机存储不可用，未保存。交付时请导出领取表。')}
+}
+$('remove').onclick=()=>{
+  if(!confirm('仅删除本机存档？页面仍保留当前团单，关闭后无法恢复。'))return
+  try{localStorage.removeItem(storeKey);mark();$('state').textContent='存档已删除，页面内容仍在'}
+  catch{alert('删除失败，请检查浏览器存储设置')}
+}
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}})
+load(example())
+$('state').textContent='示例团单 · 尚未保存'
+try{
+  const data=JSON.parse(localStorage.getItem(storeKey)||'null')
+  if(data){
+    if(!Array.isArray(data.input.items)||data.input.items.length>12||!data.input.items.length)throw Error()
+    load(data.input)
+    if(data.locked){
+      locked=Batch.manifest(report)
+      done=new Set(data.done)
+      showDelivery()
+    }
+    $('state').textContent='已恢复上次手动保存的团单'
+  }
+}catch{
+  load(example())
+  notice('读取存档失败或存储不可用。现为示例，请勿覆盖待恢复的存档。')
+}

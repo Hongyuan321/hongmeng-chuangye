@@ -1,0 +1,83 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const B=require('./batch-core')
+const items=[
+  {id:'A',name:'奶茶',price:'10',cost:'6.5',stock:'12'},
+  {id:'B',name:'绿茶',price:'8',cost:'5',stock:'15'}
+]
+const d={title:'球赛',pickup:'东门',fee:'5',goal:'10',capacity:'20',items,text:'K1 A2 B1\nK2 A3\nK3 B2'}
+const calc=part=>B.analyze({...d,...part})
+test('ingredient, unit and income conservation',()=>{
+  const r=calc()
+  assert.equal(r.units,8)
+  assert.deepEqual(r.rows.map(i=>i.qty),[5,3])
+  assert.equal(r.sales,7400)
+  assert.equal(r.balance,2150)
+  assert.equal(r.sales,r.orders.reduce((a,o)=>a+o.total,0))
+  assert.equal(r.balance,r.orders.reduce((a,o)=>a+o.margin,-500))
+})
+test('mixed input formats including fullwidth',()=>{
+  const r=calc({text:'1. ｋ１ Ａ２ B1\n2、K2 a×3\n3) K3 b*2'})
+  assert.equal(r.balance,2150)
+  assert.equal(r.ok,true)
+})
+test('correction replaces entire order and requires review',()=>{
+  const r=calc({text:d.text+'\nk1 b1'})
+  assert.equal(r.units,6)
+  assert.equal(r.changes.length,1)
+  assert.equal(B.publicText(r),'')
+  assert.throws(()=>B.manifest(r))
+  assert.ok(calc({text:d.text+'\nk1 b1',reviewed:true}).ok)
+})
+test('cancel, rejoin, reject orphan cancellation',()=>{
+  assert.equal(calc({text:d.text+'\nK1 取消',reviewed:true}).units,5)
+  assert.equal(calc({text:d.text+'\nK1 取消\nk1 A',reviewed:true}).units,6)
+  assert.ok(calc({text:'unknown 取消'}).invalid)
+  assert.ok(calc({text:'K1 A\nK1 取消'}).invalid)
+})
+test('reject malformed rows, personal numbers and ambiguous amounts',()=>{
+  for(const s of ['K1 A2 A1','K1 Z1','A A0','K D-1','K A1000','K A2.1','13912345678 B','+1 A','K,','小华 A','K1 B1 备注']){
+    const r=calc({text:d.text+'\n'+s})
+    assert.equal(r.invalid,true,s)
+    assert.equal(B.publicText(r),'')
+  }
+})
+test('blocked stock, capacity or goal never produces customer text',()=>{
+  for(const part of [{items:[{...items[0],stock:'4'},items[1]]},{capacity:'7'},{goal:'21.51'}]){
+    const r=calc(part)
+    assert.equal(r.ok,false)
+    assert.equal(B.publicText(r),'')
+  }
+  assert.equal(calc({goal:'21.50',capacity:'8'}).ok,true)
+})
+test('internal fields excluded from handoff',()=>{
+  const slip=B.manifest(calc())
+  assert.doesNotMatch(JSON.stringify(slip),/margin|goal|cost|stock|fee|balance|21\.50|6\.50/)
+  assert.doesNotMatch(slip.summary,/K1|K2|K3/)
+  assert.equal(slip.orders.length,3)
+})
+test('pickup count and csv',()=>{
+  const slip=B.manifest(calc()), done=new Set(['K1','K1','notpresent'])
+  assert.deepEqual(B.progress(slip,done),{count:1,units:3,total:3})
+  const csv=B.csv(slip,done)
+  assert.equal(csv.charCodeAt(0),65279)
+  assert.equal(csv.split('\r\n').length,4)
+  assert.equal(csv.match(/已领取/g).length,1)
+})
+test('reject invalid menu and cents',()=>{
+  for (const fee of ['','1.234','1e4','-2','100000'])assert.throws(()=>calc({fee}))
+  assert.throws(()=>calc({items:[items[0],items[0]]}))
+  assert.throws(()=>calc({capacity:'2.5'}))
+  assert.equal(calc({fee:'5.03'}).balance,2147)
+})
+test('worst dropout matches every nonempty subset across targets',()=>{
+  for(let goal=0;goal<=21;goal++){
+    const r=calc({goal:String(goal)})
+    const mins=[Infinity,Infinity,Infinity]
+    for(let mask=0;mask<7;mask++){
+      const removed=r.orders.filter((o,i)=>mask&(1<<i))
+      mins[removed.length]=Math.min(mins[removed.length],r.balance-removed.reduce((a,o)=>a+o.margin,0))
+    }
+    assert.equal(r.tolerance,mins.filter(n=>n>=r.goal).length-1)
+  }
+})

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>凑杯 · 多品接龙</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<header><div class="wrap flex">
+<a class="logo" href="index.html"><span>◒</span> 凑杯</a>
+<nav><a href="index.html">单品报价</a><a aria-current="page" href="batch.html">多品接龙</a></nav>
+</div></header>
+<main class="wrap">
+<div class="flex mast">
+<div><small>鸿蒙创业　/　门店工具</small><h1>多品接龙</h1>
+<p>核对改单，算清结余，再按取杯码交付。</p></div>
+<div class="tools"><button id="reset">载入示例</button><button id="blank">新建团单</button></div>
+</div>
+<div id="notice" role="status"></div>
+<div id="workspace" class="columns">
+<div>
+<section>
+<div class="flex"><h2>01　团单与菜单</h2><button id="add">＋ 添加饮品</button></div>
+<div class="fields"><label>活动 / 门店<input id="title" maxlength="40"></label>
+<label>时段产能（杯）<input id="capacity" inputmode="numeric"></label>
+<label class="wide">交付时间、地点及备注<input id="pickup" maxlength="90"></label></div>
+<div id="menu"></div>
+<p class="muted">团价含配送。单杯成本包含原料、包装及额外人工，数量上限按现有备料填写。不同规格请分开录入。</p>
+<div class="fields"><label>整单费用（元）<input id="fee" inputmode="decimal"></label><label>目标结余（元）<input id="goal" inputmode="decimal"></label></div>
+</section>
+<section>
+<div class="flex"><h2>02　粘贴群接龙</h2><button id="request">复制接龙模板</button></div>
+<p>每行填一个匿名取杯码和全部品项。同码以后一次为准。请勿粘贴姓名、电话和住址。</p>
+<label>接龙明细<textarea id="text" rows="8" maxlength="50000" spellcheck="false" placeholder="K01 A2 B1&#10;K02 B2&#10;K01 A1&#10;K02 取消"></textarea></label>
+<div id="changes"></div>
+<label id="reviewBox" hidden><input id="reviewed" type="checkbox"> 我已核对上面的改单与取消，确认按最后一条统计</label>
+<details><summary>支持的格式</summary><p>取杯码用 1–12 位英文字母或数字，可含短横线和下划线，忽略大小写。请勿使用连续 7 位数字。支持 1. K01 A2 B1、K02 A×2、K03 A、K03 取消。去掉聊天记录的时间和非接龙文字。取消须保留原行。</p></details>
+</section>
+</div>
+<div>
+<section class="hero" aria-live="polite">
+<div class="flex"><small>本单预计结余</small><strong id="flag"></strong></div>
+<div id="balance">—</div><div id="totals"></div>
+<div id="meter" hidden><div id="bar"></div></div><div id="formula"></div>
+<div id="issues"></div>
+</section>
+<section><h2>03　备料与退单风险</h2>
+<div id="prep"></div><div id="risk"></div>
+<small>假设整单费用固定、未开工且取消后能省下单杯成本。结余未扣未填的费用，不能视为净利润。</small>
+</section>
+<section><h2>04　与组织者确认</h2>
+<pre id="quote">补全信息后生成对外清单。</pre>
+<div class="tools"><button id="copy" disabled>复制报价</button><button id="print" disabled>打印报价</button></div>
+<button id="lock" class="primary" disabled>确认数量，进入取杯核对 →</button>
+</section>
+</div>
+</div>
+<section id="delivery" hidden>
+<div class="flex"><h2>按取杯码交付</h2><button id="unlock">返回编辑</button></div>
+<pre id="slip"></pre>
+<div class="flex"><strong id="progress" role="status"></strong><button id="download">导出领取表 CSV</button></div>
+<label>查找取杯码<input id="search" placeholder="输入编号，如 K03" maxlength="12"></label>
+<div id="handoffs"></div>
+</section>
+<div class="flex save"><div class="tools"><button id="save">保存到本机</button><button id="remove">删除存档</button></div><small id="state">尚未保存</small></div>
+<p class="muted">同一浏览器仅保留一份手动存档。取杯进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
+<dialog id="manual"><h2>手动复制</h2><textarea aria-label="复制内容" rows="9" readonly id="manualText"></textarea><form method="dialog"><button>关闭</button></form></dialog>
+</main>
+<pre id="printPage"></pre>
+<script src="batch-core.js"></script>
+<script src="batch-ui.js"></script>
+</body>
+</html>
