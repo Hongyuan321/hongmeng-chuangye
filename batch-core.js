@@ -57,6 +57,15 @@ const Batch = (() => {
     return {items:reusable(d.items)}
   }
 
+  // Non-secret change detector, not an authentication signature.
+  function revision(input){
+    const rows=menu(input.items).map(i=>[i.id,i.name,i.price]).sort((a,b)=>a[0].localeCompare(b[0]))
+    const s=JSON.stringify([plain(input.title,'团单名称',40),plain(input.pickup,'交付说明',90),rows])
+    let h=2166136261
+    for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
+    return (h>>>0).toString(16).toUpperCase().padStart(8,'0')
+  }
+
   // A line replaces the entire previous request for that code.
   // Never silently accept an incomplete paste, or merge two conflicting versions.
   function parse(text, items) {
@@ -73,6 +82,12 @@ const Batch = (() => {
       const fail = message => errors.push('第 ' + line + ' 行 · ' + message)
       if (!/^[A-Z0-9_-]{1,12}$/.test(code) || !/^[A-Z0-9]/.test(code) || /\d{7}/.test(code))
         return fail('请用简短取杯码，勿填姓名或电话')
+      let stamp=null
+      if(tokens.at(-1)?.startsWith('#')){
+        const match=/^#([A-F0-9]{8}):(\d{1,10}\.\d{2})$/.exec(tokens.pop())
+        if(!match)return fail('版本与金额格式不全，请重新复制整行')
+        stamp={version:match[1],amount:Math.round(Number(match[2])*100)}
+      }
       if (!tokens.length) return fail('取杯码后缺少品项或“取消”')
       const cancelled = tokens.length === 1 && tokens[0] === '取消'
       const picks = {}
@@ -87,7 +102,7 @@ const Batch = (() => {
       const prev = latest.get(code)
       if (cancelled && !prev) return fail('找不到这个取杯码的原单')
       if (prev) changes.push({code, from: prev.line, to: line, cancelled})
-      latest.set(code, {code, line, picks, cancelled})
+      latest.set(code, {code, line, picks, cancelled, stamp})
     })
     return {orders: [...latest.values()].filter(o => !o.cancelled), errors, changes}
   }
@@ -101,8 +116,20 @@ const Batch = (() => {
     const parsed = parse(input.text, items)
     if (parsed.errors.length) return {...parsed, ok: false, invalid: true}
     if (!parsed.orders.length) return {...parsed, ok:false, invalid:true, errors:['暂无有效订单，请粘贴接龙。']}
+    const version=revision(input)
+    const manual=[]
+    for(const o of parsed.orders){
+      if(!o.stamp){ manual.push(o.code); continue }
+      const amount=items.reduce((sum,i)=>sum+(o.picks[i.id]||0)*i.price,0)
+      const tag='第 '+o.line+' 行 '+o.code+' · '
+      if(o.stamp.version!==version)parsed.errors.push(tag+'点单页版本不同，请用当前点单页重新确认')
+      else if(o.stamp.amount!==amount)parsed.errors.push(tag+'顾客金额 '+cash(o.stamp.amount)+' 与当前合计 '+cash(amount)+' 不符，请核对数量')
+    }
+    if(parsed.errors.length)return {...parsed, ok:false,invalid:true}
     let sales = 0, units = 0, costs = 0
     const issues = []
+    if(manual.length && input.strict===true)issues.push('以下取杯码缺少版本和金额，请用当前点单页重发：'+manual.slice(0,8).join('、')+(manual.length>8?' 等':''))
+
     const rows = items.map(item => {
       const qty = parsed.orders.reduce((sum, o) => sum + (o.picks[item.id] || 0), 0)
       if (qty > item.stock) issues.push(item.id + ' 缺 ' + (qty - item.stock) + ' 杯')
@@ -136,7 +163,7 @@ const Batch = (() => {
       reserve -= o.margin
       tolerance++
     }
-    return {...parsed, orders, title, pickup, rows, sales, costs, fee, goal, balance, units, issues,
+    return {...parsed, orders, version, manual, title, pickup, rows, sales, costs, fee, goal, balance, units, issues,
       tolerance, worst: exposed[0], ok: !issues.length}
   }
   // For a given uniform discount, the worst case removes the k largest
@@ -178,7 +205,7 @@ const Batch = (() => {
       outcome:possible?stress(r,k,needed):null}
   }
   // Executed only in the standalone customer page, with no shop state.
-  function orderForm(products) {
+  function orderForm(products,version) {
     const byId=id=>document.getElementById(id)
     const out=byId('line'), btn=byId('copy'), note=byId('note')
     const inputs=products.map(p=>byId('qty'+p.id))
@@ -209,7 +236,7 @@ const Batch = (() => {
         return
       }
       if(!units){note.textContent='请至少选择一杯。';return}
-      out.value=code+' '+picks.join(' ')
+      out.value=code+' '+picks.join(' ')+' #'+version+':'+(sum/100).toFixed(2)
       btn.disabled=false
     }
     byId('code').oninput=update
@@ -238,11 +265,11 @@ const Batch = (() => {
     return [
       '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' · 凑杯</title>',
       '<style>body{max-width:480px;margin:0 auto;padding:24px 16px;background:#f3f4ed;color:#123f35;font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}h1{font-size:26px;margin:8px 0}section{background:white;border-radius:18px;padding:16px;margin:16px 0}label{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e4eadf}small{display:block;color:#47655b}input,button,textarea{font:inherit;color:inherit;border:1px solid #cedccf;border-radius:10px;padding:10px;box-sizing:border-box;width:100%}input{width:80px}#code{width:130px}button{background:#113f35;color:white;font-weight:700}button:disabled{opacity:.5}strong{display:block;font-size:22px;margin:12px 0}#note{margin:8px 0}</style>',
-      '<main><small>◒ 凑杯　/　意向接龙</small><h1>'+title+'</h1><div>'+pickup+'</div>',
+      '<main><small>◒ 凑杯　/　意向接龙　·　'+revision(input)+'</small><h1>'+title+'</h1><div>'+pickup+'</div>',
       '<section><label>取杯码<input id="code" maxlength="12" placeholder="例如 K07" autocomplete="off"></label>'+fields+'</section>',
       '<strong id="total" aria-live="polite"></strong><textarea id="line" rows="2" aria-label="接龙内容" readonly></textarea><button id="copy" disabled>复制我的接龙</button><div id="note" role="status"></div>',
       '<small>本页只生成文字，不自动下单或付款。请将接龙发给组织者，等待确认。改单请用原码重发完整内容，取消请发送原码和“取消”。</small></main>',
-      '<scr'+'ipt>('+orderForm.toString()+')('+JSON.stringify(prices)+')<'+'/script></html>'
+      '<scr'+'ipt>('+orderForm.toString()+')('+JSON.stringify(prices)+','+JSON.stringify(revision(input))+')<'+'/script></html>'
     ].join('\n')
   }
 
@@ -286,6 +313,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch

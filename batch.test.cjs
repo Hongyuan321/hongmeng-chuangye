@@ -172,7 +172,7 @@ test('generated order runs offline and parses back to the same amount',async()=>
   ids.qtyB.value='3'
   ids.qtyA.oninput()
   assert.equal(ids.total.textContent,'5 杯 · ¥44.00')
-  assert.equal(ids.line.value,'K05 A2 B3')
+  assert.equal(ids.line.value,'K05 A2 B3 #'+B.revision(d)+':44.00')
   await ids.copy.onclick()
   assert.equal(copied,ids.line.value)
   assert.equal(calc({text:copied}).sales,4400)
@@ -187,4 +187,22 @@ test('generated order runs offline and parses back to the same amount',async()=>
 
 test('long names are rejected before order export',()=>{
   assert.throws(()=>B.customerPage({...d,items:[{...items[0],name:'茶'.repeat(31)}]}),/品名/)
+})
+
+test('public version changes with terms, not private costs or menu order',()=>{
+ const key=B.revision(d)
+ for(const patch of [{title:'新团'},{pickup:'西门'},{items:[{...items[0],name:'热茶'},items[1]]},{items:[{...items[0],price:'11'},items[1]]}])
+   assert.notEqual(B.revision({...d,...patch}),key)
+ assert.equal(B.revision({...d,items:[items[1],{...items[0],cost:'1',price:'10.00',stock:'3'}]}),key)
+})
+test('stale page and changed amount block publication even after review',()=>{
+ const text='K1 A2 B3 #'+B.revision(d)+':44.00'
+ assert.ok(calc({text,strict:true}).ok)
+ for(const r of [calc({text,pickup:'西门',reviewed:true}),calc({text:text.replace('A2','A3')}),calc({text:text.slice(0,-1)})]){
+  assert.equal(r.invalid,true)
+  assert.equal(B.publicText(r),'')
+ }
+ assert.equal(calc({strict:true}).ok,false)
+ assert.equal(calc({strict:true,text:text+'\nK2 A1'}).ok,false)
+ assert.ok(calc({strict:true,reviewed:true,text:'K1 A1 #00000000:10.00\n'+text}).ok)
 })

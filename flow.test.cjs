@@ -165,3 +165,15 @@ test('new round clears previous customer, handoff, inventory and price compariso
  assert.equal(saved.locked,false)
  assert.equal(saved.input.text,'')
 })
+
+test('strict mode survives save and blocks unsigned rows',()=>{
+ const data=new Map(),{ids,update}=boot(data)
+ ids.strict.checked=true
+ update('strict')
+ assert.ok(ids.lock.disabled)
+ ids.save.onclick()
+ const restored=boot(data).ids
+ assert.ok(restored.strict.checked)
+ assert.ok(restored.copy.disabled)
+ assert.match(restored.issues.textContent,/缺少版本/)
+})

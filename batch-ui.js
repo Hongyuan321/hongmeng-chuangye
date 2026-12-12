@@ -61,7 +61,7 @@ function read() {
     for (const f of box.querySelectorAll('input')) item[f.dataset.key] = f.value
     return item
   })
-  return {...Object.fromEntries(keys.map(k=>[k,$(k).value])), items, reviewed:$('reviewed').checked}
+  return {...Object.fromEntries(keys.map(k=>[k,$(k).value])), items, strict:$('strict').checked, reviewed:$('reviewed').checked}
 }
 function load(d) {
   locked=null
@@ -82,6 +82,7 @@ function load(d) {
   for (const k of keys) $(k).value=d[k]??''
   $('menu').replaceChildren()
   d.items.forEach(addItem)
+  $('strict').checked=d.strict===true
   $('reviewed').checked=d.reviewed===true
   render()
 }
@@ -101,6 +102,7 @@ function render() {
   $('printPage').textContent=''
   $('balance').textContent='—'
   $('flag').textContent='待核对'
+  $('audit').textContent=''
   $('changes').replaceChildren()
   $('prep').replaceChildren()
   $('meter').hidden=$('reviewBox').hidden=true
@@ -111,6 +113,7 @@ function render() {
   for (const c of r.changes) $('changes').append(node('div',c.code+' · 第 '+c.from+' 行 → 第 '+c.to+' 行'+(c.cancelled?' 已取消':' 整单替换')))
   $('reviewBox').hidden=!r.changes.length || r.invalid===true
   if (r.invalid) { $('issues').textContent=r.errors.join('\n');return }
+  $('audit').textContent='当前版本 '+r.version+' · 已核验 '+(r.orders.length-r.manual.length)+' 单'+(r.manual.length?'，另有 '+r.manual.length+' 单未带版本，请人工核价。':'。')
   $('balance').textContent=cash(r.balance)
   $('flag').textContent=r.ok?'可确认':'暂缓接单'
   $('totals').textContent=r.orders.length+' 单 · '+r.units+' 杯 / 可做 '+d.capacity+' 杯'
@@ -260,10 +263,10 @@ $('customer').onclick=()=>{
     const page=Batch.customerPage(read())
     const a=node('a')
     a.href=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}))
-    a.download='coubei-order.html'
+    a.download='coubei-order-'+Batch.revision(read())+'.html'
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),5000)
-    $('customerStatus').textContent='请核实下载的 coubei-order.html 后再分享。对方无法打开 HTML 时请改用文字模板。'
+    $('customerStatus').textContent='请核对点单页后再分享，版本号为 '+Batch.revision(read())+'。对方无法打开 HTML 时请改用文字模板。'
   }catch(e){$('customerStatus').textContent=e.message}
 }
 $('request').onclick=()=>{

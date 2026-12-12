@@ -1,10 +1,10 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>演示 · 青柠茶社训练日 · 凑杯</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>青柠茶社 · 球队训练日 · 凑杯</title>
 <style>body{max-width:480px;margin:0 auto;padding:24px 16px;background:#f3f4ed;color:#123f35;font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}h1{font-size:26px;margin:8px 0}section{background:white;border-radius:18px;padding:16px;margin:16px 0}label{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e4eadf}small{display:block;color:#47655b}input,button,textarea{font:inherit;color:inherit;border:1px solid #cedccf;border-radius:10px;padding:10px;box-sizing:border-box;width:100%}input{width:80px}#code{width:130px}button{background:#113f35;color:white;font-weight:700}button:disabled{opacity:.5}strong{display:block;font-size:22px;margin:12px 0}#note{margin:8px 0}</style>
-<main><small>◒ 凑杯　/　意向接龙</small><h1>演示 · 青柠茶社训练日</h1><div>虚构示例，仅供试用，不会产生真实订单。</div>
+<main><small>◒ 凑杯　/　虚构演示，不接受真实订单　·　5F156163</small><h1>青柠茶社 · 球队训练日</h1><div>周五 16:00 东门集合，提前一小时确认</div>
 <section><label>取杯码<input id="code" maxlength="12" placeholder="例如 K07" autocomplete="off"></label><label><span>A · 茉莉鲜奶茶 · 微糖<small>¥10.00 / 杯</small></span><input aria-label="A 杯数" id="qtyA" inputmode="numeric" maxlength="3" placeholder="0"></label><label><span>B · 青柠乌龙 · 少冰<small>¥9.00 / 杯</small></span><input aria-label="B 杯数" id="qtyB" inputmode="numeric" maxlength="3" placeholder="0"></label><label><span>C · 原叶红茶 · 无糖<small>¥7.00 / 杯</small></span><input aria-label="C 杯数" id="qtyC" inputmode="numeric" maxlength="3" placeholder="0"></label></section>
 <strong id="total" aria-live="polite"></strong><textarea id="line" rows="2" aria-label="接龙内容" readonly></textarea><button id="copy" disabled>复制我的接龙</button><div id="note" role="status"></div>
 <small>本页只生成文字，不自动下单或付款。请将接龙发给组织者，等待确认。改单请用原码重发完整内容，取消请发送原码和“取消”。</small></main>
-<script>(function orderForm(products) {
+<script>(function orderForm(products,version) {
     const byId=id=>document.getElementById(id)
     const out=byId('line'), btn=byId('copy'), note=byId('note')
     const inputs=products.map(p=>byId('qty'+p.id))
@@ -35,7 +35,7 @@
         return
       }
       if(!units){note.textContent='请至少选择一杯。';return}
-      out.value=code+' '+picks.join(' ')
+      out.value=code+' '+picks.join(' ')+' #'+version+':'+(sum/100).toFixed(2)
       btn.disabled=false
     }
     byId('code').oninput=update
@@ -52,4 +52,4 @@
       }
     }
     update()
-  })([{"id":"A","price":1000},{"id":"B","price":900},{"id":"C","price":700}])</script></html>
+  })([{"id":"A","price":1000},{"id":"B","price":900},{"id":"C","price":700}],"5F156163")</script></html>

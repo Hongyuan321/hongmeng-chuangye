@@ -93,3 +93,5 @@ summary{cursor:pointer}
 .customer summary{font-weight:650}
 .customer>*+*{margin-top:10px}
 .customer small{display:block}
+
+.strict{display:flex;align-items:center;gap:7px}.strict input{width:18px;height:18px;accent-color:var(--ink)}#audit{display:block;overflow-wrap:anywhere}

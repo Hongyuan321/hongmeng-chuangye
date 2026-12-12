@@ -46,9 +46,11 @@
 </details>
 <p>每行填一个匿名取杯码和全部品项。同码以后一次为准。请勿粘贴姓名、电话和住址。</p>
 <label>接龙明细<textarea id="text" rows="8" maxlength="50000" spellcheck="false" placeholder="K01 A2 B1&#10;K02 B2&#10;K01 A1&#10;K02 取消"></textarea></label>
+<label class="strict"><input type="checkbox" id="strict"> 仅接收带当前版本和金额的点单页接龙</label>
+<small id="audit" role="status"></small>
 <div id="changes"></div>
 <label id="reviewBox" hidden><input id="reviewed" type="checkbox"> 我已核对上面的改单与取消，确认按最后一条统计</label>
-<details><summary>支持的格式</summary><p>取杯码用 1–12 位英文字母或数字，可含短横线和下划线，忽略大小写。请勿使用连续 7 位数字。支持 1. K01 A2 B1、K02 A×2、K03 A、K03 取消。去掉聊天记录的时间和非接龙文字。取消须保留原行。</p></details>
+<details><summary>支持的格式</summary><p>取杯码用 1–12 位英文字母或数字，可含短横线和下划线，忽略大小写。请勿使用连续 7 位数字。支持 1. K01 A2 B1、K02 A×2、K03 A、K03 取消。去掉聊天记录的时间和非接龙文字。取消须保留原行。新版点单页接龙末尾含 #版本:金额，请保留整行。手填接龙无法核验原报价，严格模式会暂缓处理。</p></details>
 </section>
 </div>
 <div>
