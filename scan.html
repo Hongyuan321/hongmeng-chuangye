@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>凑杯 · 同学点单</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:540px;background:#f5f5ed;font:16px/1.55 system-ui,sans-serif;color:#163e34;padding:24px 16px 54px;overflow-wrap:anywhere}
+header,label,.qty{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{font-size:19px;font-weight:bold}small{display:block;font-size:13px;color:#516a61}
+section{margin-top:16px;padding:16px;background:white;border:1px solid #dbe3db;border-radius:18px}
+h1{font-size:26px;line-height:1.3;margin:24px 0 8px}p{margin:8px 0}
+input,textarea,button{font:inherit;color:inherit;padding:10px;border:1px solid #c6d6ce;border-radius:10px;background:#fff}
+button{cursor:pointer;font-weight:700;background:#e6f2e4;border:none;min-height:44px}
+button:disabled{opacity:.48;cursor:default}
+#code{width:55%}.item{padding:15px 0;border-bottom:1px solid #e4ebe4;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.item:last-child{border:0;padding-bottom:0}.qty{gap:4px;flex-shrink:0}.qty input{width:48px;padding:8px 4px;text-align:center}
+.qty button{width:40px;font-size:21px;padding:4px}
+#total{font-size:23px;display:block}textarea,#copy{width:100%;margin-top:10px}
+#copy{background:#103e32;color:#d9ff98}#note{font-size:14px;margin-top:6px}
+#pickup{white-space:pre-wrap}#err{padding:20px 0}
+@media(max-width:365px){.item{align-items:start;flex-direction:column}.qty{align-self:end}}
+</style>
+</head>
+<body>
+<header>◒ 凑杯 <small id="version">校园团单</small></header>
+<p id="err" role="status">请从店员提供的完整链接或二维码打开。需要浏览器支持 JavaScript。</p>
+<main id="shop" hidden>
+<h1 id="title"></h1><div id="pickup"></div>
+<section><label>取杯码<input id="code" maxlength="12" autocomplete="off" placeholder="例如 K07"></label><small>请使用组织者分配的编号，不填姓名或手机。</small></section>
+<section id="items"></section>
+<section><strong id="total" aria-live="polite"></strong>
+<textarea id="line" rows="2" aria-label="接龙内容" readonly></textarea>
+<button id="copy" disabled>复制接龙，发到群里</button>
+<div id="note" role="status"></div></section>
+<p><small>复制后还需发给组织者。这里不会自动下单、支付或预留库存。改动时请用同一取杯码重发整行。取消请告知组织者。</small></p>
+</main>
+<script>
+'use strict'
+function decodeScan(hash){
+    if(hash.length>2000||!/^#cb1\.[\w-]+$/.test(hash))throw Error('菜单链接不完整，请重新扫码。')
+    const bytes=Uint8Array.from(atob(hash.slice(5).replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+    if(!Array.isArray(data)||data.length!==4)throw Error('菜单格式无法识别')
+    const [version,title,pickup,rows]=data
+    const valid=(s,n)=>typeof s==='string'&&s.trim()&&s.length<=n&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(s)
+    if(typeof version!=='string'||!/^[0-9A-F]{8}$/.test(version)||!valid(title,40)||!valid(pickup,90)||
+      !Array.isArray(rows)||rows.length<1||rows.length>12)throw Error('菜单信息不完整')
+    const ids=new Set()
+    const products=rows.map(row=>{
+      if(!Array.isArray(row)||row.length!==3)throw Error('品项格式不正确')
+      const [id,name,price]=row
+      if(typeof id!=='string'||!/^[A-L]$/.test(id)||ids.has(id)||!valid(name,30)||
+        !Number.isSafeInteger(price)||price<=0||price>9999999)throw Error('请向门店重新获取品项')
+      ids.add(id)
+      return {id,name,price}
+    })
+    return {version,title,pickup,products}
+  }
+function orderForm(products,version) {
+    const byId=id=>document.getElementById(id)
+    const out=byId('line'), btn=byId('copy'), note=byId('note')
+    const inputs=products.map(p=>byId('qty'+p.id))
+    function update(){
+      out.value=''
+      btn.disabled=true
+      note.textContent=''
+      byId('total').textContent='—'
+      const picks=[]
+      let sum=0,units=0
+      for(const [i,p] of products.entries()){
+        const raw=inputs[i].value.trim().normalize('NFKC')
+        if(!/^\d{1,3}$/.test(raw||'0')){
+          note.textContent=p.id+' 的杯数请填 0 到 999 的整数'
+          return
+        }
+        const n=Number(raw)
+        if(n>0){
+          picks.push(p.id+n)
+          sum+=p.price*n
+          units+=n
+        }
+      }
+      byId('total').textContent=units+' 杯 · ¥'+(sum/100).toFixed(2)
+      const code=byId('code').value.trim().normalize('NFKC').toUpperCase()
+      if(!/^[A-Z0-9][A-Z0-9_-]{0,11}$/.test(code)||/\d{7}/.test(code)){
+        note.textContent='请用组织者分配的短码，例如 K07，勿填手机号。'
+        return
+      }
+      if(!units){note.textContent='请至少选择一杯。';return}
+      out.value=code+' '+picks.join(' ')+' #'+version+':'+(sum/100).toFixed(2)
+      btn.disabled=false
+    }
+    byId('code').oninput=update
+    for(const input of inputs)input.oninput=update
+    btn.onclick=async()=>{
+      const line=out.value
+      if(!line)return
+      try{
+        await navigator.clipboard.writeText(line)
+        if(line===out.value)note.textContent='已复制，请粘贴到接龙群。'
+      }catch{
+        out.select()
+        note.textContent='请长按或按 Ctrl+C 复制。'
+      }
+    }
+    update()
+  }
+function renderMenu(){
+ const el=id=>document.getElementById(id)
+ el('shop').hidden=true
+ el('err').hidden=false
+ el('items').replaceChildren()
+ el('code').value=''
+ el('line').value=''
+ el('copy').disabled=true
+ el('copy').onclick=null
+ el('version').textContent='校园团单'
+ try{
+  const data=decodeScan(location.hash)
+  el('title').textContent=data.title
+  el('pickup').textContent=data.pickup
+  el('version').textContent='菜单 '+data.version
+  for(const p of data.products){
+    const row=document.createElement('div'),name=document.createElement('div'),cost=document.createElement('small')
+    row.className='item'
+    name.textContent=p.id+'　'+p.name
+    cost.textContent='¥'+(p.price/100).toFixed(2)+' / 杯'
+    name.append(cost)
+    const qty=document.createElement('div'),input=document.createElement('input')
+    qty.className='qty'
+    input.id='qty'+p.id
+    input.setAttribute('aria-label',p.name+'杯数')
+    input.inputMode='numeric'
+    input.placeholder='0'
+    input.maxLength=3
+    const step=n=>{
+      const b=document.createElement('button')
+      b.textContent=n===1?'＋':'−'
+      b.setAttribute('aria-label',(n===1?'增加':'减少')+p.name)
+      b.onclick=()=>{
+        const current=Number(input.value.normalize('NFKC'))
+        if(!Number.isInteger(current)||current<0||current>999)return input.focus()
+        input.value=String(Math.min(999,Math.max(0,current+n)))
+        input.oninput()
+      }
+      return b
+    }
+    qty.append(step(-1),input,step(1))
+    row.append(name,qty)
+    el('items').append(row)
+  }
+  orderForm(data.products,data.version)
+  el('err').hidden=true
+  el('shop').hidden=false
+ }catch{el('err').textContent='无法读取菜单。请扫描门店提供的二维码，或向组织者索取完整链接。'}
+}
+window.addEventListener('hashchange',renderMenu)
+renderMenu()
+</script>
+</body></html>

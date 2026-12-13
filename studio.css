@@ -105,3 +105,7 @@ summary{cursor:pointer}
 #payment label{margin-top:8px}
 #handoffs .check{color:#174938;background:#e5f0df}
 #handoffs .need{background:#ffeed2;color:#754608}
+
+#qr{width:100%;max-width:420px;height:auto;margin:auto;display:block;image-rendering:pixelated}
+#qrPanel .tools{margin:10px 0}
+#qrNote{overflow-wrap:anywhere;font-size:14px}

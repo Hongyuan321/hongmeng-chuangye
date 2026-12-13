@@ -64,7 +64,13 @@ function read() {
   })
   return {...Object.fromEntries(keys.map(k=>[k,$(k).value])), items, strict:$('strict').checked, reviewed:$('reviewed').checked}
 }
+function hideQR(){
+  $('qrPanel').hidden=true
+  $('shareURL').value=''
+  $('qrNote').textContent=''
+}
 function load(d) {
+  hideQR()
   locked=null
   done.clear()
   ledger=[]
@@ -99,6 +105,8 @@ function load(d) {
 }
 function changed(e) {
   if (locked) return
+  if(e?.target===$('scanBase')){hideQR();return}
+  if(e?.target!==$('text')&&e?.target!==$('strict')&&e?.target!==$('reviewed'))hideQR()
   if (e?.target!==$('reviewed')) $('reviewed').checked=false
   mark()
   render()
@@ -360,6 +368,35 @@ $('add').onclick=()=>{
   changed()
   $('menu').lastElementChild.querySelector('input').focus()
 }
+$('makeQR').onclick=()=>{
+  hideQR()
+  try{
+    const d=read(),url=Batch.scanLink(d,$('scanBase').value.trim())
+    const Q=qrcodegen.QrCode
+    const matrix=Q.encodeText(url,Q.Ecc.MEDIUM)
+    const canvas=$('qr'),step=8
+    canvas.width=canvas.height=(matrix.size+8)*step
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white'
+    ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.fillStyle='#000000'
+    for(let y=0;y<matrix.size;y++)for(let x=0;x<matrix.size;x++){
+      if(matrix.getModule(x,y))ctx.fillRect((x+4)*step,(y+4)*step,step,step)
+    }
+    $('shareURL').value=url
+    $('qrPanel').hidden=false
+    $('qrNote').textContent='菜单 '+Batch.revision(d)+' · '+new URL(url).host+
+      (matrix.size>100?' · 内容较长，建议使用原图或直接分享链接。':' · 生成成功，尚未检查网址能否访问。')
+  }catch(e){$('qrNote').textContent=e.message}
+}
+$('saveQR').onclick=()=>{
+  if($('qrPanel').hidden)return
+  const a=node('a')
+  a.href=$('qr').toDataURL('image/png')
+  a.download='coubei-'+Batch.revision(read())+'.png'
+  a.click()
+}
+$('copyURL').onclick=()=>copyText($('shareURL').value,$('copyURL'))
 $('customer').onclick=()=>{
   try{
     const page=Batch.customerPage(read())

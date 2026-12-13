@@ -5,10 +5,10 @@
 安装 Node.js 22 或以上版本，无需安装第三方包。在解压后的项目目录运行以下命令。
 
 ```sh
-node --test test.cjs batch.test.cjs flow.test.cjs pilot.test.cjs
+node --test test.cjs batch.test.cjs flow.test.cjs pilot.test.cjs scan.test.cjs
 ```
 
-修改 batch.html、studio.css、batch-core.js 或 batch-ui.js 后，先运行 `node build.cjs`，再执行测试。构建只更新 coubei.html，保留多文件版本。生成文件不应直接手改。
+修改 batch.html、studio.css、batch-core.js、batch-ui.js、qr.js 或 scan-template.html 后，先运行 `node build.cjs`，再执行测试。构建会更新 coubei.html 和 scan.html，保留多文件版本。生成文件不应直接手改。
 
 ## 结构
 
@@ -19,6 +19,9 @@ node --test test.cjs batch.test.cjs flow.test.cjs pilot.test.cjs
 | batch-ui.js | 菜单、复核、交付状态、剪贴板、存档和打印 |
 | batch.html、studio.css | 多品界面和响应式打印样式 |
 | build.cjs | 内联脚本与样式，生成 coubei.html |
+| qr.js | [Project Nayuki 二维码生成库](https://github.com/nayuki/QR-Code-generator/tree/master/typescript-javascript)，MIT 许可，完整许可见文件开头。由 qrcodegen.ts（Git blob e2ef90b2eede8b3ce36fc03dc21d9e4f66b06fdd）用 Node 24 stripTypeScriptTypes 的 transform 模式转译，补充 CommonJS 导出 |
+| scan-template.html、scan.html | 顾客扫码页面模板和生成文件，复用门店的解码与点单逻辑 |
+| lan.cjs | 只提供 scan.html 文件的局域网 HTTP 服务 |
 | pilot.html | 解析匿名记录，核算时间成本及复用情况 |
 | pilot.csv、pilot.example.csv | 空表和虚构样本 |
 

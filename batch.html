@@ -46,6 +46,19 @@
 <section>
 <div class="flex"><h2>02　粘贴群接龙</h2><button id="request">复制接龙模板</button></div>
 <details class="customer">
+<summary>生成手机点单二维码</summary>
+<p>请填写已经能从手机访问的扫码页地址。同一 Wi-Fi 可运行项目内的 lan.cjs，或将 scan.html 放在自己的 HTTPS 网站上。</p>
+<label>扫码页地址<input id="scanBase" type="url" autocomplete="off" placeholder="https://你的域名/scan.html" maxlength="320"></label>
+<button id="makeQR">生成点单码</button>
+<div id="qrNote" role="status"></div>
+<div id="qrPanel" hidden>
+<canvas id="qr" aria-label="顾客扫码点单二维码"></canvas>
+<textarea id="shareURL" aria-label="点单链接" readonly rows="2"></textarea>
+<div class="tools"><button id="saveQR">下载二维码 PNG</button><button id="copyURL">复制点单链接</button></div>
+<small>二维码包含活动名称、交付说明、品名和团价。分享前请用自己的手机验证能打开，修改菜单后需重新生成。</small>
+</div>
+</details>
+<details class="customer">
 <summary>给同学发点单页</summary>
 <p>先核对活动名称、交付说明、品名和团价，这些内容会公开。请自行分配唯一取杯码。更改价格或规格后需重新导出。</p>
 <button id="customer">下载顾客点单页</button>
@@ -131,6 +144,7 @@
 </main>
 <pre id="printPage"></pre>
 <script src="batch-core.js"></script>
+<script src="qr.js"></script>
 <script src="batch-ui.js"></script>
 </body>
 </html>

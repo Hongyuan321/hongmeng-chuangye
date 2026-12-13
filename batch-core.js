@@ -255,6 +255,42 @@ const Batch = (() => {
     update()
   }
 
+  // Only fields intended for customers are serialized. No server-side menu state.
+  function scanLink(input,rawBase){
+    let base
+    try{base=new URL(rawBase)}catch{throw Error('请先填入已部署的扫码页地址')}
+    const lan=/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(base.hostname)&&/^\d+\.\d+\.\d+\.\d+$/.test(base.hostname)
+    check((base.protocol==='https:'||(lan&&base.protocol==='http:'))&&
+      !base.username&&!base.password&&!base.search&&!base.hash&&base.pathname.endsWith('/scan.html')&&
+      !['localhost','[::1]','0.0.0.0'].includes(base.hostname)&&!base.hostname.startsWith('127.'),
+      '请使用以 /scan.html 结尾的 HTTPS 地址或局域网 IP 地址，不带参数')
+    const payload=[revision(input),input.title.trim(),input.pickup.trim(),menu(input.items).map(i=>[i.id,i.name,i.price])]
+    const bytes=new TextEncoder().encode(JSON.stringify(payload))
+    const token=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+    const link=base.href+'#cb1.'+token
+    check(link.length<=2000,'菜单太长，请缩短品名、说明或网址后再试')
+    return link
+  }
+  function decodeScan(hash){
+    if(hash.length>2000||!/^#cb1\.[\w-]+$/.test(hash))throw Error('菜单链接不完整，请重新扫码。')
+    const bytes=Uint8Array.from(atob(hash.slice(5).replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+    if(!Array.isArray(data)||data.length!==4)throw Error('菜单格式无法识别')
+    const [version,title,pickup,rows]=data
+    const valid=(s,n)=>typeof s==='string'&&s.trim()&&s.length<=n&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(s)
+    if(typeof version!=='string'||!/^[0-9A-F]{8}$/.test(version)||!valid(title,40)||!valid(pickup,90)||
+      !Array.isArray(rows)||rows.length<1||rows.length>12)throw Error('菜单信息不完整')
+    const ids=new Set()
+    const products=rows.map(row=>{
+      if(!Array.isArray(row)||row.length!==3)throw Error('品项格式不正确')
+      const [id,name,price]=row
+      if(typeof id!=='string'||!/^[A-L]$/.test(id)||ids.has(id)||!valid(name,30)||
+        !Number.isSafeInteger(price)||price<=0||price>9999999)throw Error('请向门店重新获取品项')
+      ids.add(id)
+      return {id,name,price}
+    })
+    return {version,title,pickup,products}
+  }
   function customerPage(input) {
     const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
     const title=esc(plain(input.title,'团单名称',40))
@@ -406,6 +442,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {reconcile,readAmount,ledgerCSV,backup,restore,revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {scanLink,decodeScan,orderForm,reconcile,readAmount,ledgerCSV,backup,restore,revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch
