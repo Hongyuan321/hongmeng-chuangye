@@ -229,7 +229,7 @@ $('printLabels').onclick=()=>{
 }
 function openPayment(o){
   editing=o
-  $('paymentTitle').textContent=o.code+' · 原价 '+cash(o.total)
+  $('paymentTitle').textContent=(o.code==='@GROUP'?'整团':o.code)+' · 原价 '+cash(o.total)
   $('undoPay').disabled=!o.checked
   $('received').value=o.checked?(o.received/100).toFixed(2):''
   $('refunded').value=o.checked?(o.refunded/100).toFixed(2):'0'
@@ -270,7 +270,7 @@ $('recordPay').onclick=()=>{
   if(next)commitPayment(next)
 }
 $('undoPay').onclick=()=>{
-  if(editing?.checked&&confirm('仅清除 '+editing.code+' 的本地对账记录？不会发生实际退款。'))commitPayment(null)
+  if(editing?.checked&&confirm('仅清除 '+(editing.code==='@GROUP'?'整团':editing.code)+' 的本地对账记录？不会发生实际退款。'))commitPayment(null)
 }
 function fillReceipt(full){
   if(editing.checked&&(editing.refunded||editing.reduction)&&!confirm('将清空已填的累计退款与减免，仍需点记录才生效。继续吗？'))return
@@ -280,6 +280,12 @@ function fillReceipt(full){
 }
 $('paidFull').onclick=()=>fillReceipt(true)
 $('paidZero').onclick=()=>fillReceipt(false)
+$('groupPay').onclick=()=>{
+  if(!locked)return
+  const result=Batch.reconcile(locked,ledger)
+  if(ledger.length&&!result.group)return alert('已有逐码记录，不可叠加整团付款。')
+  openPayment(result.group?result.rows[0]:{code:'@GROUP',total:report.sales,checked:false})
+}
 $('exceptions').onclick=()=>{
   exceptionsOnly=!exceptionsOnly
   if(exceptionsOnly){pendingOnly=false;$('search').value=''}
@@ -304,15 +310,19 @@ function showDelivery(){
   const term=$('search').value.trim().toUpperCase()
   const p=Batch.progress(locked,done)
   $('progress').textContent='已领 '+p.count+' / '+p.total+' 单，共 '+p.units+' 杯'
-  const {rows,totals:t}=Batch.reconcile(locked,ledger)
-  $('accountSummary').textContent='已核平 '+t.settled+' / '+p.total+' 单'
+  const {rows,totals:t,group}=Batch.reconcile(locked,ledger)
+  $('groupPay').textContent=group?'修改整团对账':'整团对账'
+  $('groupPay').disabled=!!ledger.length&&!group
+  $('exceptions').hidden=group
+  if(group)exceptionsOnly=false
+  $('accountSummary').textContent=group?'整团 · '+rows[0].status:'已核平 '+t.settled+' / '+p.total+' 单'
   $('accounts').textContent=[
     '已核净收 '+cash(t.net)+' · 未核 '+t.unknown+' 单（原价 '+cash(t.unchecked)+'）',
     '收款 '+cash(t.received)+' · 已退 '+cash(t.refunded)+' · 减免 '+cash(t.reduction),
     '少收 '+cash(t.short)+' · 多收 '+cash(t.over)
   ].join('\n')
   $('exceptions').textContent=exceptionsOnly?'显示所有对账状态':'只看未核与差额'
-  for(const o of rows){
+  for(const o of (group?locked.orders:rows)){
     if(exceptionsOnly&&o.checked&&!o.short&&!o.over)continue
     if(!o.code.includes(term))continue
     const taken=done.has(o.code)
@@ -331,10 +341,13 @@ function showDelivery(){
       mark()
       showDelivery()
     }
-    const payment=node('button',o.status+' · 对账',o.over||o.short?'need':'check')
-    payment.setAttribute('aria-label',o.code+' '+payment.textContent)
-    payment.onclick=()=>openPayment(o)
-    card.append(info,b,payment)
+    card.append(info,b)
+    if(!group){
+      const payment=node('button',o.status+' · 对账',o.over||o.short?'need':'check')
+      payment.setAttribute('aria-label',o.code+' '+payment.textContent)
+      payment.onclick=()=>openPayment(o)
+      card.append(payment)
+    }
     $('handoffs').append(card)
   }
   if(!$('handoffs').children.length)$('handoffs').append(node('p',exceptionsOnly?'没有匹配的未核或差额订单':pendingOnly?'没有匹配的待领订单':'未找到匹配取杯码'))
@@ -423,7 +436,7 @@ $('restoreFile').onchange=async e=>{
     const parts=[record.input.title+' · '+record.input.pickup,
       new Date(record.savedAt).toLocaleString()+' 的备份',
       record.units+' 杯 · '+cash(record.sales)+' · 已领 '+record.done.length+' / '+before.orders.length+' 单',
-      '已核净收 '+cash(record.totals.net)+' · 未核 '+record.totals.unknown+' 单',
+      (record.ledger[0]?.code==='@GROUP'?'整团 · ':'逐码 · ')+'已核净收 '+cash(record.totals.net)+' · 未核 '+record.totals.unknown+' 单',
       '将替换当前页面，不合并进度。请核对是否为最新备份。']
     if(dirty)parts.push('当前还有未保存修改，建议取消并先保存。')
     if(!confirm(parts.join('\n')))return

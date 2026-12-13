@@ -274,3 +274,18 @@ test('v2 backup verifies ledger totals, v1 never assumes payment',()=>{
  corrupt.format='coubei-handoff-1'
  assert.equal(B.restore(JSON.stringify(corrupt)).totals.unknown,3)
 })
+
+test('single group receipt cannot be counted again on any pickup code',()=>{
+ const slip=B.manifest(calc()),all={code:'@GROUP',received:7400,refunded:100,reduction:100}
+ const r=B.reconcile(slip,[all])
+ assert.equal(r.group,true)
+ assert.equal(r.rows.length,1)
+ assert.equal(r.totals.net,7300)
+ assert.equal(r.totals.settled,1)
+ assert.throws(()=>B.reconcile(slip,[all,{...all,code:'K1'}]))
+ const csv=B.ledgerCSV(slip,new Set(['K1']),[all])
+ assert.equal(csv.split('\r\n').length,2)
+ assert.match(csv,/整团.*1\/3 单已领/)
+ assert.doesNotMatch(csv,/@GROUP/)
+ assert.deepEqual(B.restore(B.backup(d,new Set(['K1']),[all])).ledger,[all])
+})

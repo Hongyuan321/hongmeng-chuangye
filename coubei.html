@@ -208,8 +208,8 @@ summary{cursor:pointer}
 <details class="ledger">
 <summary>店内对账 · <span id="accountSummary"></span></summary>
 <div id="accounts" aria-live="polite"></div>
-<p>仅记录已发生的收退款，不会收款或转账。逐笔核对后再保存，未核对金额不计入少收。</p>
-<div class="tools"><button id="exceptions">只看未核与差额</button><button id="ledgerExport">导出店内对账表</button></div>
+<p>统一付款请点「整团对账」，各自付款请在下方逐码对账。两种方式互斥。这里只记录凭证，不发起收款或退款。未核对金额不计入少收。</p>
+<div class="tools"><button id="groupPay">整团统一付款</button><button id="exceptions">只看未核与差额</button><button id="ledgerExport">导出店内对账表</button></div>
 </details>
 <div class="flex"><strong id="progress" role="status"></strong><button id="download">导出领取表 CSV</button></div>
 <div class="tools"><button id="backup">下载交付备份</button><small id="backupState" role="status">备份含成本、收退款与领取码，请勿对外分享。</small></div>
@@ -553,6 +553,9 @@ const Batch = (() => {
   }
   function reconcile(slip,entries=[]) {
     check(Array.isArray(entries)&&entries.length<=slip.orders.length,'对账记录数量异常')
+    const group=entries.some(x=>x?.code==='@GROUP')
+    check(!group||entries.length===1,'整团与逐码不能重复登记，请先核实并重置原记录')
+    const targets=group?[{code:'@GROUP',total:slip.orders.reduce((a,o)=>a+o.total,0)}]:slip.orders
     const records=new Map()
     for(const entry of entries){
       check(entry&&typeof entry.code==='string'&&!records.has(entry.code),'取杯码重复或无效')
@@ -562,7 +565,7 @@ const Batch = (() => {
       records.set(code,{code,received,refunded,reduction})
     }
     const totals={received:0,refunded:0,reduction:0,net:0,short:0,over:0,unknown:0,unchecked:0,settled:0}
-    const rows=slip.orders.map(o=>{
+    const rows=targets.map(o=>{
       const x=records.get(o.code)
       if(!x){
         totals.unknown++
@@ -581,12 +584,12 @@ const Batch = (() => {
       return row
     })
     check(records.size===0,'对账记录含未知取杯码')
-    return {rows,totals}
+    return {rows,totals,group}
   }
   function ledgerCSV(slip,done,entries){
-    const {rows}=reconcile(slip,entries)
+    const {rows,group}=reconcile(slip,entries)
     const table=[['取杯码','领取状态','原价','减免','应收','累计收款','累计退款','净收','少收','多收','核对状态']]
-    for(const o of rows)table.push([o.code,done.has(o.code)?'已领取':'待领取',
+    for(const o of rows)table.push([group?'整团':o.code,group?progress(slip,done).count+'/'+slip.orders.length+' 单已领':done.has(o.code)?'已领取':'待领取',
       ...['total','reduction','due','received','refunded','net','short','over'].map(k=>
         o[k]===undefined?'':(o[k]/100).toFixed(2)),o.status])
     return '\uFEFF'+table.map(r=>r.map(s=>'"'+s.replaceAll('"','""')+'"').join(',')).join('\r\n')
@@ -880,7 +883,7 @@ $('printLabels').onclick=()=>{
 }
 function openPayment(o){
   editing=o
-  $('paymentTitle').textContent=o.code+' · 原价 '+cash(o.total)
+  $('paymentTitle').textContent=(o.code==='@GROUP'?'整团':o.code)+' · 原价 '+cash(o.total)
   $('undoPay').disabled=!o.checked
   $('received').value=o.checked?(o.received/100).toFixed(2):''
   $('refunded').value=o.checked?(o.refunded/100).toFixed(2):'0'
@@ -921,7 +924,7 @@ $('recordPay').onclick=()=>{
   if(next)commitPayment(next)
 }
 $('undoPay').onclick=()=>{
-  if(editing?.checked&&confirm('仅清除 '+editing.code+' 的本地对账记录？不会发生实际退款。'))commitPayment(null)
+  if(editing?.checked&&confirm('仅清除 '+(editing.code==='@GROUP'?'整团':editing.code)+' 的本地对账记录？不会发生实际退款。'))commitPayment(null)
 }
 function fillReceipt(full){
   if(editing.checked&&(editing.refunded||editing.reduction)&&!confirm('将清空已填的累计退款与减免，仍需点记录才生效。继续吗？'))return
@@ -931,6 +934,12 @@ function fillReceipt(full){
 }
 $('paidFull').onclick=()=>fillReceipt(true)
 $('paidZero').onclick=()=>fillReceipt(false)
+$('groupPay').onclick=()=>{
+  if(!locked)return
+  const result=Batch.reconcile(locked,ledger)
+  if(ledger.length&&!result.group)return alert('已有逐码记录，不可叠加整团付款。')
+  openPayment(result.group?result.rows[0]:{code:'@GROUP',total:report.sales,checked:false})
+}
 $('exceptions').onclick=()=>{
   exceptionsOnly=!exceptionsOnly
   if(exceptionsOnly){pendingOnly=false;$('search').value=''}
@@ -955,15 +964,19 @@ function showDelivery(){
   const term=$('search').value.trim().toUpperCase()
   const p=Batch.progress(locked,done)
   $('progress').textContent='已领 '+p.count+' / '+p.total+' 单，共 '+p.units+' 杯'
-  const {rows,totals:t}=Batch.reconcile(locked,ledger)
-  $('accountSummary').textContent='已核平 '+t.settled+' / '+p.total+' 单'
+  const {rows,totals:t,group}=Batch.reconcile(locked,ledger)
+  $('groupPay').textContent=group?'修改整团对账':'整团对账'
+  $('groupPay').disabled=!!ledger.length&&!group
+  $('exceptions').hidden=group
+  if(group)exceptionsOnly=false
+  $('accountSummary').textContent=group?'整团 · '+rows[0].status:'已核平 '+t.settled+' / '+p.total+' 单'
   $('accounts').textContent=[
     '已核净收 '+cash(t.net)+' · 未核 '+t.unknown+' 单（原价 '+cash(t.unchecked)+'）',
     '收款 '+cash(t.received)+' · 已退 '+cash(t.refunded)+' · 减免 '+cash(t.reduction),
     '少收 '+cash(t.short)+' · 多收 '+cash(t.over)
   ].join('\n')
   $('exceptions').textContent=exceptionsOnly?'显示所有对账状态':'只看未核与差额'
-  for(const o of rows){
+  for(const o of (group?locked.orders:rows)){
     if(exceptionsOnly&&o.checked&&!o.short&&!o.over)continue
     if(!o.code.includes(term))continue
     const taken=done.has(o.code)
@@ -982,10 +995,13 @@ function showDelivery(){
       mark()
       showDelivery()
     }
-    const payment=node('button',o.status+' · 对账',o.over||o.short?'need':'check')
-    payment.setAttribute('aria-label',o.code+' '+payment.textContent)
-    payment.onclick=()=>openPayment(o)
-    card.append(info,b,payment)
+    card.append(info,b)
+    if(!group){
+      const payment=node('button',o.status+' · 对账',o.over||o.short?'need':'check')
+      payment.setAttribute('aria-label',o.code+' '+payment.textContent)
+      payment.onclick=()=>openPayment(o)
+      card.append(payment)
+    }
     $('handoffs').append(card)
   }
   if(!$('handoffs').children.length)$('handoffs').append(node('p',exceptionsOnly?'没有匹配的未核或差额订单':pendingOnly?'没有匹配的待领订单':'未找到匹配取杯码'))
@@ -1074,7 +1090,7 @@ $('restoreFile').onchange=async e=>{
     const parts=[record.input.title+' · '+record.input.pickup,
       new Date(record.savedAt).toLocaleString()+' 的备份',
       record.units+' 杯 · '+cash(record.sales)+' · 已领 '+record.done.length+' / '+before.orders.length+' 单',
-      '已核净收 '+cash(record.totals.net)+' · 未核 '+record.totals.unknown+' 单',
+      (record.ledger[0]?.code==='@GROUP'?'整团 · ':'逐码 · ')+'已核净收 '+cash(record.totals.net)+' · 未核 '+record.totals.unknown+' 单',
       '将替换当前页面，不合并进度。请核对是否为最新备份。']
     if(dirty)parts.push('当前还有未保存修改，建议取消并先保存。')
     if(!confirm(parts.join('\n')))return

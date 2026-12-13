@@ -312,6 +312,9 @@ const Batch = (() => {
   }
   function reconcile(slip,entries=[]) {
     check(Array.isArray(entries)&&entries.length<=slip.orders.length,'对账记录数量异常')
+    const group=entries.some(x=>x?.code==='@GROUP')
+    check(!group||entries.length===1,'整团与逐码不能重复登记，请先核实并重置原记录')
+    const targets=group?[{code:'@GROUP',total:slip.orders.reduce((a,o)=>a+o.total,0)}]:slip.orders
     const records=new Map()
     for(const entry of entries){
       check(entry&&typeof entry.code==='string'&&!records.has(entry.code),'取杯码重复或无效')
@@ -321,7 +324,7 @@ const Batch = (() => {
       records.set(code,{code,received,refunded,reduction})
     }
     const totals={received:0,refunded:0,reduction:0,net:0,short:0,over:0,unknown:0,unchecked:0,settled:0}
-    const rows=slip.orders.map(o=>{
+    const rows=targets.map(o=>{
       const x=records.get(o.code)
       if(!x){
         totals.unknown++
@@ -340,12 +343,12 @@ const Batch = (() => {
       return row
     })
     check(records.size===0,'对账记录含未知取杯码')
-    return {rows,totals}
+    return {rows,totals,group}
   }
   function ledgerCSV(slip,done,entries){
-    const {rows}=reconcile(slip,entries)
+    const {rows,group}=reconcile(slip,entries)
     const table=[['取杯码','领取状态','原价','减免','应收','累计收款','累计退款','净收','少收','多收','核对状态']]
-    for(const o of rows)table.push([o.code,done.has(o.code)?'已领取':'待领取',
+    for(const o of rows)table.push([group?'整团':o.code,group?progress(slip,done).count+'/'+slip.orders.length+' 单已领':done.has(o.code)?'已领取':'待领取',
       ...['total','reduction','due','received','refunded','net','short','over'].map(k=>
         o[k]===undefined?'':(o[k]/100).toFixed(2)),o.status])
     return '\uFEFF'+table.map(r=>r.map(s=>'"'+s.replaceAll('"','""')+'"').join(',')).join('\r\n')
