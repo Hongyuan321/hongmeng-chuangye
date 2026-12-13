@@ -303,23 +303,79 @@ const Batch = (() => {
     check(Array.isArray(codes)&&new Set(codes).size===codes.length&&codes.every(code=>valid.has(code)),'领取码重复或不在团单中')
     return {input:clean,done:codes,version:r.version,sales:r.sales,units:r.units,balance:r.balance}
   }
-  function backup(input,done) {
+  // Only cumulative, manually observed figures. No money moves here.
+  function readAmount(value) {
+    const s=String(value??'').trim()
+    check(/^\d{1,10}(\.\d{1,2})?$/.test(s),'请输入非负金额，最多两位小数')
+    const [whole,part='']=s.split('.')
+    return Number(whole)*100+Number(part.padEnd(2,'0'))
+  }
+  function reconcile(slip,entries=[]) {
+    check(Array.isArray(entries)&&entries.length<=slip.orders.length,'对账记录数量异常')
+    const records=new Map()
+    for(const entry of entries){
+      check(entry&&typeof entry.code==='string'&&!records.has(entry.code),'取杯码重复或无效')
+      const {code,received,refunded,reduction}=entry
+      check([received,refunded,reduction].every(n=>Number.isSafeInteger(n)&&n>=0&&n<1e12),'对账金额格式错误')
+      check(refunded<=received,'累计退款不能超过累计收款')
+      records.set(code,{code,received,refunded,reduction})
+    }
+    const totals={received:0,refunded:0,reduction:0,net:0,short:0,over:0,unknown:0,unchecked:0,settled:0}
+    const rows=slip.orders.map(o=>{
+      const x=records.get(o.code)
+      if(!x){
+        totals.unknown++
+        totals.unchecked+=o.total
+        return {...o,checked:false,status:'未核对'}
+      }
+      records.delete(o.code)
+      check(x.reduction<=o.total,'减免不能超过原单金额')
+      const net=x.received-x.refunded
+      const due=o.total-x.reduction
+      const short=Math.max(0,due-net),over=Math.max(0,net-due)
+      const row={...o,...x,net,due,short,over,checked:true,
+        status:short?'少收 '+cash(short):over?'多收 '+cash(over):'已核平'}
+      for(const key of ['received','refunded','reduction','net','short','over'])totals[key]+=row[key]
+      if(!short&&!over)totals.settled++
+      return row
+    })
+    check(records.size===0,'对账记录含未知取杯码')
+    return {rows,totals}
+  }
+  function ledgerCSV(slip,done,entries){
+    const {rows}=reconcile(slip,entries)
+    const table=[['取杯码','领取状态','原价','减免','应收','累计收款','累计退款','净收','少收','多收','核对状态']]
+    for(const o of rows)table.push([o.code,done.has(o.code)?'已领取':'待领取',
+      ...['total','reduction','due','received','refunded','net','short','over'].map(k=>
+        o[k]===undefined?'':(o[k]/100).toFixed(2)),o.status])
+    return '\uFEFF'+table.map(r=>r.map(s=>'"'+s.replaceAll('"','""')+'"').join(',')).join('\r\n')
+  }
+
+  function backup(input,done,entries=[]) {
     const obj=checkpoint(input,Array.from(done))
     check(obj.input.text.length<=50000,'接龙过长，无法生成可恢复文件，请先导出领取表')
-    return JSON.stringify({format:'coubei-handoff-1',savedAt:new Date().toISOString(),...obj},null,2)
+    const {totals}=reconcile(manifest(analyze(input)),entries)
+    const ledger=entries.map(({code,received,refunded,reduction})=>({code,received,refunded,reduction}))
+    return JSON.stringify({format:'coubei-handoff-2',savedAt:new Date().toISOString(),...obj,ledger,totals})
   }
   function restore(raw) {
-    check(typeof raw==='string'&&raw.length<=300000,'请选择有效的交付备份')
+    check(typeof raw==='string'&&raw.length<=600000,'请选择有效的交付备份')
     let data
     try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('未能读取备份，请检查文件是否完整')}
-    check(data?.format==='coubei-handoff-1' && data.input && typeof data.savedAt==='string' &&
+    check(['coubei-handoff-1','coubei-handoff-2'].includes(data?.format) && data.input && typeof data.savedAt==='string' &&
       Number.isFinite(Date.parse(data.savedAt)),'请选择凑杯交付备份，不支持菜单或 CSV')
     const clean=checkpoint(data.input,data.done)
     for(const key of ['version','sales','units','balance']){
       check(clean[key]===data[key],'复算结果不符，请检查订单、单价与成本')
     }
     check(data.input.text===clean.input.text,'订单格式已改变，请使用原始备份')
-    return {...clean,savedAt:new Date(data.savedAt).toISOString()}
+    const legacy=data.format==='coubei-handoff-1'
+    check(!legacy||(!('ledger' in data)&&!('totals' in data)),'旧版备份不能包含收款记录')
+    const ledger=legacy?[]:data.ledger
+    check(Array.isArray(ledger),'缺少对账记录')
+    const {totals}=reconcile(manifest(analyze(clean.input)),ledger)
+    check(legacy||Object.keys(totals).every(k=>totals[k]===data.totals?.[k]),'对账合计与明细不符')
+    return {...clean,ledger,totals,savedAt:new Date(data.savedAt).toISOString()}
   }
   function labels(r, done=new Set()) {
     check(r.ok, '请先解决核对项')
@@ -347,6 +403,6 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {backup,restore,revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {reconcile,readAmount,ledgerCSV,backup,restore,revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch

@@ -97,8 +97,14 @@
 <section id="delivery" hidden>
 <div class="flex"><h2>按取杯码交付</h2><button id="unlock">返回编辑</button></div>
 <pre id="slip"></pre>
+<details class="ledger">
+<summary>店内对账 · <span id="accountSummary"></span></summary>
+<div id="accounts" aria-live="polite"></div>
+<p>仅记录已发生的收退款，不会收款或转账。逐笔核对后再保存，未核对金额不计入少收。</p>
+<div class="tools"><button id="exceptions">只看未核与差额</button><button id="ledgerExport">导出店内对账表</button></div>
+</details>
 <div class="flex"><strong id="progress" role="status"></strong><button id="download">导出领取表 CSV</button></div>
-<div class="tools"><button id="backup">下载交付备份</button><small id="backupState" role="status">备份含成本和领取码，请勿对外分享。</small></div>
+<div class="tools"><button id="backup">下载交付备份</button><small id="backupState" role="status">备份含成本、收退款与领取码，请勿对外分享。</small></div>
 <div class="tools"><button id="labels">预览待领杯贴</button><button id="remaining">只看待领</button></div>
 <div id="labelPreview" hidden>
 <div class="flex"><strong id="labelCount"></strong><button id="printLabels">打印待领杯贴</button></div>
@@ -109,7 +115,18 @@
 <div id="handoffs"></div>
 </section>
 <div class="flex save"><div class="tools"><button id="save">保存到本机</button><button id="remove">删除存档</button></div><small id="state">尚未保存</small></div>
-<p class="muted">本机只保留一份手动存档。切换团单前，请分别下载交付备份。取杯进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
+<p class="muted">本机只保留一份手动存档。切换团单前，请分别下载交付备份。取杯或对账进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
+<dialog id="payment">
+<h2 id="paymentTitle">手动对账</h2>
+<p>按原始凭证填累计值。保存会替换该单上次记录。退款不自动减免应收。</p>
+<div class="tools"><button id="paidFull">填入原价全收</button><button id="paidZero">填入零收款</button></div>
+<label>累计收款（含后来退回的金额）<input id="received" inputmode="decimal" maxlength="13"></label>
+<label>累计已退款（元）<input id="refunded" inputmode="decimal" maxlength="13"></label>
+<label>约定减免（含取消部分，元）<input id="reduction" inputmode="decimal" maxlength="13"></label>
+<div id="preview" role="status"></div>
+<div class="tools"><button id="cancelPay">取消</button><button id="undoPay">重置为未核对</button></div>
+<button id="recordPay" class="primary">记录本次核对</button>
+</dialog>
 <dialog id="manual"><h2>手动复制</h2><textarea aria-label="复制内容" rows="9" readonly id="manualText"></textarea><form method="dialog"><button>关闭</button></form></dialog>
 </main>
 <pre id="printPage"></pre>

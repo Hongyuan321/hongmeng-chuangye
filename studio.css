@@ -95,3 +95,13 @@ summary{cursor:pointer}
 .customer small{display:block}
 
 .strict{display:flex;align-items:center;gap:7px}.strict input{width:18px;height:18px;accent-color:var(--ink)}#audit{display:block;overflow-wrap:anywhere}
+
+.ledger{background:#edf4e9;border-radius:14px;padding:16px}
+.ledger summary{font-weight:700}
+.ledger>*+*{margin-top:12px}
+#accounts,#preview{white-space:pre-line;overflow-wrap:anywhere}
+#payment{max-height:90vh;overflow-y:auto}
+#payment p,.ledger p{font-size:13px}
+#payment label{margin-top:8px}
+#handoffs .check{color:#174938;background:#e5f0df}
+#handoffs .need{background:#ffeed2;color:#754608}

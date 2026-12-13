@@ -229,3 +229,48 @@ test('strict orders retain their original verification status after backup',()=>
  assert.equal(restored.input.strict,true)
  assert.equal(B.analyze(restored.input).manual.length,0)
 })
+
+test('money uses cents and rejects negative, exponent and fractional-cent entries',()=>{
+ assert.equal(B.readAmount('2.01'),201)
+ for(const v of ['','2.999','-1','1e2','0x10'])assert.throws(()=>B.readAmount(v))
+})
+test('overpayment and shortfall cannot cancel at aggregate level',()=>{
+ const slip=B.manifest(calc())
+ const entries=slip.orders.slice(0,2).map((o,i)=>({code:o.code,received:o.total+(i?100:-100),refunded:0,reduction:0}))
+ const {totals:t}=B.reconcile(slip,entries)
+ assert.equal(t.short,100)
+ assert.equal(t.over,100)
+ assert.equal(t.unknown,1)
+ assert.equal(t.unchecked,1600)
+ assert.equal(t.settled,0)
+})
+test('refund, agreed reduction and pickup stay independent',()=>{
+ const slip=B.manifest(calc())
+ const entries=[{code:'K1',received:2800,refunded:800,reduction:800}]
+ const r=B.reconcile(slip,entries)
+ assert.equal(r.totals.net,2000)
+ assert.equal(r.totals.settled,1)
+ const csv=B.ledgerCSV(slip,new Set(['K2']),entries)
+ assert.match(csv,/"K1","待领取","28.00","8.00","20.00","28.00","8.00","20.00"/)
+ assert.match(csv,/"K2","已领取","30.00","","","","","","","","未核对"/)
+ assert.doesNotMatch(B.csv(slip,new Set()),/退款|减免|已核平/)
+})
+test('invalid or duplicate receipts are rejected',()=>{
+ const slip=B.manifest(calc()),entry={code:'K1',received:100,refunded:0,reduction:0}
+ for(const x of [{code:'Z'},{reduction:2801},{received:-1},{refunded:101},{received:1.5}]){
+   assert.throws(()=>B.reconcile(slip,[{...entry,...x}]))
+ }
+ assert.throws(()=>B.reconcile(slip,[entry,entry]))
+})
+test('v2 backup verifies ledger totals, v1 never assumes payment',()=>{
+ const ledger=[{code:'K2',received:3000,refunded:200,reduction:200}]
+ const json=B.backup(d,new Set(['K1']),ledger)
+ assert.deepEqual(B.restore(json).ledger,ledger)
+ const corrupt=JSON.parse(json)
+ corrupt.ledger[0].received++
+ assert.throws(()=>B.restore(JSON.stringify(corrupt)))
+ delete corrupt.ledger
+ delete corrupt.totals
+ corrupt.format='coubei-handoff-1'
+ assert.equal(B.restore(JSON.stringify(corrupt)).totals.unknown,3)
+})

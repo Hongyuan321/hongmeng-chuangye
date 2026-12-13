@@ -18,6 +18,8 @@ function boot(data=new Map()) {
       this.hidden=false
       this.textContent=''
     }
+    showModal(){this.open=true}
+    close(){this.open=false}
     append(...nodes){this.children.push(...nodes)}
     replaceChildren(...nodes){this.children=nodes}
     setAttribute(k,v){this[k]=v}
@@ -191,4 +193,64 @@ test('import validates before replacing the work area and opens the right pickup
  assert.match(x.slip.textContent,/西门队/)
  assert.match(x.progress.textContent,/1 \/ 2 单，共 2 杯/)
  assert.match(x.state.textContent,/未保存/)
+})
+
+test('pickup never records payment, recorded amounts survive reload and reset per round',()=>{
+ const data=new Map(),{ids:x}=boot(data)
+ x.lock.onclick()
+ x.handoffs.children[0].children[1].onclick()
+ assert.match(x.accounts.textContent,/未核 6 单/)
+ x.handoffs.children[0].children[2].onclick()
+ assert.equal(x.recordPay.disabled,true)
+ x.paidFull.onclick()
+ x.recordPay.onclick()
+ assert.match(x.accounts.textContent,/净收 ¥58.00/)
+ x.save.onclick()
+ const {ids:y}=boot(data)
+ assert.match(y.accounts.textContent,/净收 ¥58.00/)
+ y.exceptions.onclick()
+ assert.equal(y.handoffs.children.length,5)
+ y.reuse.onclick()
+ assert.equal(y.accounts.textContent,'')
+ y.save.onclick()
+ assert.equal(JSON.parse([...data.values()][0]).ledger.length,0)
+})
+test('unconfirmed and invalid adjustments do not change actual recorded amounts',()=>{
+ const {ids:x}=boot()
+ x.lock.onclick()
+ x.handoffs.children[0].children[2].onclick()
+ x.paidFull.onclick()
+ x.refunded.value='60'
+ x.refunded.oninput()
+ assert.equal(x.recordPay.disabled,true)
+ x.cancelPay.onclick()
+ assert.match(x.accounts.textContent,/未核 6 单/)
+ x.handoffs.children[0].children[2].onclick()
+ x.paidZero.onclick()
+ x.recordPay.onclick()
+ assert.match(x.accounts.textContent,/少收 ¥58.00/)
+ x.handoffs.children[0].children[2].onclick()
+ x.undoPay.onclick()
+ assert.match(x.accounts.textContent,/未核 6 单/)
+})
+
+test('refund, price reduction and overpayment survive a portable handoff',async()=>{
+ const data=new Map(),{ids:x}=boot(data)
+ x.lock.onclick()
+ for(const [i,received,refunded,reduction] of [[0,'58','8','8'],[1,'45','0','0']]){
+   x.handoffs.children[i].children[2].onclick()
+   x.received.value=received
+   x.refunded.value=refunded
+   x.reduction.value=reduction
+   x.recordPay.onclick()
+ }
+ x.save.onclick()
+ const s=JSON.parse([...data.values()][0])
+ const raw=Batch.backup(s.input,s.done,s.ledger)
+ const y=boot().ids
+ await y.restoreFile.onchange({target:{files:[{size:raw.length,text:async()=>raw}]}})
+ assert.match(y.accounts.textContent,/净收 ¥95.00 · 未核 4 单/)
+ assert.match(y.accounts.textContent,/多收 ¥1.00/)
+ assert.doesNotMatch(y.printPage.textContent,/减免|退款|已核|95\.00/)
+ assert.equal(y.slip.textContent,x.slip.textContent)
 })

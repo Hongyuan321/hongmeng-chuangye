@@ -102,6 +102,16 @@ summary{cursor:pointer}
 .customer small{display:block}
 
 .strict{display:flex;align-items:center;gap:7px}.strict input{width:18px;height:18px;accent-color:var(--ink)}#audit{display:block;overflow-wrap:anywhere}
+
+.ledger{background:#edf4e9;border-radius:14px;padding:16px}
+.ledger summary{font-weight:700}
+.ledger>*+*{margin-top:12px}
+#accounts,#preview{white-space:pre-line;overflow-wrap:anywhere}
+#payment{max-height:90vh;overflow-y:auto}
+#payment p,.ledger p{font-size:13px}
+#payment label{margin-top:8px}
+#handoffs .check{color:#174938;background:#e5f0df}
+#handoffs .need{background:#ffeed2;color:#754608}
 </style>
 </head>
 <body>
@@ -195,8 +205,14 @@ summary{cursor:pointer}
 <section id="delivery" hidden>
 <div class="flex"><h2>按取杯码交付</h2><button id="unlock">返回编辑</button></div>
 <pre id="slip"></pre>
+<details class="ledger">
+<summary>店内对账 · <span id="accountSummary"></span></summary>
+<div id="accounts" aria-live="polite"></div>
+<p>仅记录已发生的收退款，不会收款或转账。逐笔核对后再保存，未核对金额不计入少收。</p>
+<div class="tools"><button id="exceptions">只看未核与差额</button><button id="ledgerExport">导出店内对账表</button></div>
+</details>
 <div class="flex"><strong id="progress" role="status"></strong><button id="download">导出领取表 CSV</button></div>
-<div class="tools"><button id="backup">下载交付备份</button><small id="backupState" role="status">备份含成本和领取码，请勿对外分享。</small></div>
+<div class="tools"><button id="backup">下载交付备份</button><small id="backupState" role="status">备份含成本、收退款与领取码，请勿对外分享。</small></div>
 <div class="tools"><button id="labels">预览待领杯贴</button><button id="remaining">只看待领</button></div>
 <div id="labelPreview" hidden>
 <div class="flex"><strong id="labelCount"></strong><button id="printLabels">打印待领杯贴</button></div>
@@ -207,7 +223,18 @@ summary{cursor:pointer}
 <div id="handoffs"></div>
 </section>
 <div class="flex save"><div class="tools"><button id="save">保存到本机</button><button id="remove">删除存档</button></div><small id="state">尚未保存</small></div>
-<p class="muted">本机只保留一份手动存档。切换团单前，请分别下载交付备份。取杯进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
+<p class="muted">本机只保留一份手动存档。切换团单前，请分别下载交付备份。取杯或对账进度有变化请再次保存。共用设备离开前请删除存档并关闭页面。</p>
+<dialog id="payment">
+<h2 id="paymentTitle">手动对账</h2>
+<p>按原始凭证填累计值。保存会替换该单上次记录。退款不自动减免应收。</p>
+<div class="tools"><button id="paidFull">填入原价全收</button><button id="paidZero">填入零收款</button></div>
+<label>累计收款（含后来退回的金额）<input id="received" inputmode="decimal" maxlength="13"></label>
+<label>累计已退款（元）<input id="refunded" inputmode="decimal" maxlength="13"></label>
+<label>约定减免（含取消部分，元）<input id="reduction" inputmode="decimal" maxlength="13"></label>
+<div id="preview" role="status"></div>
+<div class="tools"><button id="cancelPay">取消</button><button id="undoPay">重置为未核对</button></div>
+<button id="recordPay" class="primary">记录本次核对</button>
+</dialog>
 <dialog id="manual"><h2>手动复制</h2><textarea aria-label="复制内容" rows="9" readonly id="manualText"></textarea><form method="dialog"><button>关闭</button></form></dialog>
 </main>
 <pre id="printPage"></pre>
@@ -517,23 +544,79 @@ const Batch = (() => {
     check(Array.isArray(codes)&&new Set(codes).size===codes.length&&codes.every(code=>valid.has(code)),'领取码重复或不在团单中')
     return {input:clean,done:codes,version:r.version,sales:r.sales,units:r.units,balance:r.balance}
   }
-  function backup(input,done) {
+  // Only cumulative, manually observed figures. No money moves here.
+  function readAmount(value) {
+    const s=String(value??'').trim()
+    check(/^\d{1,10}(\.\d{1,2})?$/.test(s),'请输入非负金额，最多两位小数')
+    const [whole,part='']=s.split('.')
+    return Number(whole)*100+Number(part.padEnd(2,'0'))
+  }
+  function reconcile(slip,entries=[]) {
+    check(Array.isArray(entries)&&entries.length<=slip.orders.length,'对账记录数量异常')
+    const records=new Map()
+    for(const entry of entries){
+      check(entry&&typeof entry.code==='string'&&!records.has(entry.code),'取杯码重复或无效')
+      const {code,received,refunded,reduction}=entry
+      check([received,refunded,reduction].every(n=>Number.isSafeInteger(n)&&n>=0&&n<1e12),'对账金额格式错误')
+      check(refunded<=received,'累计退款不能超过累计收款')
+      records.set(code,{code,received,refunded,reduction})
+    }
+    const totals={received:0,refunded:0,reduction:0,net:0,short:0,over:0,unknown:0,unchecked:0,settled:0}
+    const rows=slip.orders.map(o=>{
+      const x=records.get(o.code)
+      if(!x){
+        totals.unknown++
+        totals.unchecked+=o.total
+        return {...o,checked:false,status:'未核对'}
+      }
+      records.delete(o.code)
+      check(x.reduction<=o.total,'减免不能超过原单金额')
+      const net=x.received-x.refunded
+      const due=o.total-x.reduction
+      const short=Math.max(0,due-net),over=Math.max(0,net-due)
+      const row={...o,...x,net,due,short,over,checked:true,
+        status:short?'少收 '+cash(short):over?'多收 '+cash(over):'已核平'}
+      for(const key of ['received','refunded','reduction','net','short','over'])totals[key]+=row[key]
+      if(!short&&!over)totals.settled++
+      return row
+    })
+    check(records.size===0,'对账记录含未知取杯码')
+    return {rows,totals}
+  }
+  function ledgerCSV(slip,done,entries){
+    const {rows}=reconcile(slip,entries)
+    const table=[['取杯码','领取状态','原价','减免','应收','累计收款','累计退款','净收','少收','多收','核对状态']]
+    for(const o of rows)table.push([o.code,done.has(o.code)?'已领取':'待领取',
+      ...['total','reduction','due','received','refunded','net','short','over'].map(k=>
+        o[k]===undefined?'':(o[k]/100).toFixed(2)),o.status])
+    return '\uFEFF'+table.map(r=>r.map(s=>'"'+s.replaceAll('"','""')+'"').join(',')).join('\r\n')
+  }
+
+  function backup(input,done,entries=[]) {
     const obj=checkpoint(input,Array.from(done))
     check(obj.input.text.length<=50000,'接龙过长，无法生成可恢复文件，请先导出领取表')
-    return JSON.stringify({format:'coubei-handoff-1',savedAt:new Date().toISOString(),...obj},null,2)
+    const {totals}=reconcile(manifest(analyze(input)),entries)
+    const ledger=entries.map(({code,received,refunded,reduction})=>({code,received,refunded,reduction}))
+    return JSON.stringify({format:'coubei-handoff-2',savedAt:new Date().toISOString(),...obj,ledger,totals})
   }
   function restore(raw) {
-    check(typeof raw==='string'&&raw.length<=300000,'请选择有效的交付备份')
+    check(typeof raw==='string'&&raw.length<=600000,'请选择有效的交付备份')
     let data
     try{data=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw Error('未能读取备份，请检查文件是否完整')}
-    check(data?.format==='coubei-handoff-1' && data.input && typeof data.savedAt==='string' &&
+    check(['coubei-handoff-1','coubei-handoff-2'].includes(data?.format) && data.input && typeof data.savedAt==='string' &&
       Number.isFinite(Date.parse(data.savedAt)),'请选择凑杯交付备份，不支持菜单或 CSV')
     const clean=checkpoint(data.input,data.done)
     for(const key of ['version','sales','units','balance']){
       check(clean[key]===data[key],'复算结果不符，请检查订单、单价与成本')
     }
     check(data.input.text===clean.input.text,'订单格式已改变，请使用原始备份')
-    return {...clean,savedAt:new Date(data.savedAt).toISOString()}
+    const legacy=data.format==='coubei-handoff-1'
+    check(!legacy||(!('ledger' in data)&&!('totals' in data)),'旧版备份不能包含收款记录')
+    const ledger=legacy?[]:data.ledger
+    check(Array.isArray(ledger),'缺少对账记录')
+    const {totals}=reconcile(manifest(analyze(clean.input)),ledger)
+    check(legacy||Object.keys(totals).every(k=>totals[k]===data.totals?.[k]),'对账合计与明细不符')
+    return {...clean,ledger,totals,savedAt:new Date(data.savedAt).toISOString()}
   }
   function labels(r, done=new Set()) {
     check(r.ok, '请先解决核对项')
@@ -561,7 +644,7 @@ const Batch = (() => {
       ...slip.orders.map(o => [o.code,o.parts,o.quantity,(o.total/100).toFixed(2),done.has(o.code)?'已领取':'待领取'])]
     return '\uFEFF' + rows.map(a => a.map(s => '"' + String(s).replace(/"/g,'""') + '"').join(',')).join('\r\n')
   }
-  return {backup,restore,revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
+  return {reconcile,readAmount,ledgerCSV,backup,restore,revision,customerPage, reusable, encodeMenu, decodeMenu, analyze, parse, stress, maxDiscount, compareOffer, publicText, manifest, labels, progress, csv, cash, menu}
 })()
 if (typeof module !== 'undefined') module.exports = Batch
 </script>
@@ -572,6 +655,7 @@ const keys = ['title','pickup','capacity','fee','goal','text']
 const storeKey = 'coubei.batch.v1'
 const cash = Batch.cash
 let pendingOnly=false
+let ledger=[],exceptionsOnly=false,editing=null
 let savedVersion = null
 let locked = null, done = new Set(), dirty = false, report = null
 function example() {
@@ -634,10 +718,18 @@ function read() {
 function load(d) {
   locked=null
   done.clear()
+  ledger=[]
+  exceptionsOnly=false
+  editing=null
+  $('accounts').textContent=$('accountSummary').textContent=''
+  for(const key of ['received','refunded','reduction','preview','paymentTitle']){
+    if(['received','refunded','reduction'].includes(key))$(key).value=''
+    else $(key).textContent=''
+  }
   pendingOnly=false
   $('labelPreview').hidden=true
   $('tickets').replaceChildren()
-  $('backupState').textContent='备份含成本和领取码，请勿对外分享。'
+  $('backupState').textContent='备份含成本、收退款与领取码，请勿对外分享。'
   $('restoreStatus').textContent=''
   $('slip').textContent=$('progress').textContent=$('labelCount').textContent=''
   $('decision').textContent=$('limit').textContent=$('worst').textContent=''
@@ -786,6 +878,71 @@ $('printLabels').onclick=()=>{
   document.body.classList.add('printing-labels')
   try{window.print()}finally{document.body.classList.remove('printing-labels')}
 }
+function openPayment(o){
+  editing=o
+  $('paymentTitle').textContent=o.code+' · 原价 '+cash(o.total)
+  $('undoPay').disabled=!o.checked
+  $('received').value=o.checked?(o.received/100).toFixed(2):''
+  $('refunded').value=o.checked?(o.refunded/100).toFixed(2):'0'
+  $('reduction').value=o.checked?(o.reduction/100).toFixed(2):'0'
+  previewPayment()
+  $('payment').showModal()
+}
+function previewPayment(){
+  $('recordPay').disabled=true
+  if(!editing)return
+  if(!$('received').value.trim()){
+    $('preview').textContent='请填实际累计收款，确认未收才填 0。'
+    return
+  }
+  try{
+    const next={code:editing.code}
+    for(const k of ['received','refunded','reduction'])next[k]=Batch.readAmount($(k).value)
+    const clean={code:editing.code,total:editing.total}
+    const row=Batch.reconcile({orders:[clean]},[next]).rows[0]
+    $('preview').textContent='应收 '+cash(row.due)+' · 净收 '+cash(row.net)+' · '+row.status
+    $('recordPay').disabled=false
+    return next
+  }catch(error){$('preview').textContent=error.message}
+}
+function commitPayment(next){
+  ledger=ledger.filter(x=>x.code!==editing.code)
+  if(next)ledger.push(next)
+  $('payment').close()
+  editing=null
+  $('backupState').textContent='对账已修改，请重新保存或备份。'
+  mark()
+  showDelivery()
+}
+for(const k of ['received','refunded','reduction'])$(k).oninput=previewPayment
+$('cancelPay').onclick=()=>$('payment').close()
+$('recordPay').onclick=()=>{
+  const next=previewPayment()
+  if(next)commitPayment(next)
+}
+$('undoPay').onclick=()=>{
+  if(editing?.checked&&confirm('仅清除 '+editing.code+' 的本地对账记录？不会发生实际退款。'))commitPayment(null)
+}
+function fillReceipt(full){
+  if(editing.checked&&(editing.refunded||editing.reduction)&&!confirm('将清空已填的累计退款与减免，仍需点记录才生效。继续吗？'))return
+  $('received').value=full?(editing.total/100).toFixed(2):'0'
+  $('refunded').value=$('reduction').value='0'
+  previewPayment()
+}
+$('paidFull').onclick=()=>fillReceipt(true)
+$('paidZero').onclick=()=>fillReceipt(false)
+$('exceptions').onclick=()=>{
+  exceptionsOnly=!exceptionsOnly
+  if(exceptionsOnly){pendingOnly=false;$('search').value=''}
+  showDelivery()
+}
+$('ledgerExport').onclick=()=>{
+  const a=node('a')
+  a.href=URL.createObjectURL(new Blob([Batch.ledgerCSV(locked,done,ledger)],{type:'text/csv;charset=utf-8'}))
+  a.download='coubei-ledger-'+report.version+'.local.csv'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
 function showDelivery(){
   $('workspace').hidden=true
   $('labels').textContent=$('labelPreview').hidden?'预览待领杯贴':'关闭杯贴预览'
@@ -798,7 +955,16 @@ function showDelivery(){
   const term=$('search').value.trim().toUpperCase()
   const p=Batch.progress(locked,done)
   $('progress').textContent='已领 '+p.count+' / '+p.total+' 单，共 '+p.units+' 杯'
-  for(const o of locked.orders){
+  const {rows,totals:t}=Batch.reconcile(locked,ledger)
+  $('accountSummary').textContent='已核平 '+t.settled+' / '+p.total+' 单'
+  $('accounts').textContent=[
+    '已核净收 '+cash(t.net)+' · 未核 '+t.unknown+' 单（原价 '+cash(t.unchecked)+'）',
+    '收款 '+cash(t.received)+' · 已退 '+cash(t.refunded)+' · 减免 '+cash(t.reduction),
+    '少收 '+cash(t.short)+' · 多收 '+cash(t.over)
+  ].join('\n')
+  $('exceptions').textContent=exceptionsOnly?'显示所有对账状态':'只看未核与差额'
+  for(const o of rows){
+    if(exceptionsOnly&&o.checked&&!o.short&&!o.over)continue
     if(!o.code.includes(term))continue
     const taken=done.has(o.code)
     if(pendingOnly&&taken)continue
@@ -816,10 +982,13 @@ function showDelivery(){
       mark()
       showDelivery()
     }
-    card.append(info,b)
+    const payment=node('button',o.status+' · 对账',o.over||o.short?'need':'check')
+    payment.setAttribute('aria-label',o.code+' '+payment.textContent)
+    payment.onclick=()=>openPayment(o)
+    card.append(info,b,payment)
     $('handoffs').append(card)
   }
-  if(!$('handoffs').children.length)$('handoffs').append(node('p',pendingOnly?'没有匹配的待领订单':'未找到匹配取杯码'))
+  if(!$('handoffs').children.length)$('handoffs').append(node('p',exceptionsOnly?'没有匹配的未核或差额订单':pendingOnly?'没有匹配的待领订单':'未找到匹配取杯码'))
 }
 $('workspace').oninput=changed
 $('add').onclick=()=>{
@@ -861,6 +1030,7 @@ $('lock').onclick=()=>{
 }
 $('search').oninput=showDelivery
 $('unlock').onclick=()=>{
+  if(ledger.length)return alert('已有对账记录。请先下载交付备份，修改订单请另开新团，避免覆盖账目。')
   if(done.size)return alert('已有领取记录。请先核实并逐笔撤销领取，或导出记录后新建团单。')
   locked=null
   pendingOnly=false
@@ -882,7 +1052,7 @@ $('download').onclick=()=>{
 $('backup').onclick=()=>{
   if(!locked)return
   try{
-    const payload=Batch.backup(read(),done)
+    const payload=Batch.backup(read(),done,ledger)
     const link=node('a')
     link.href=URL.createObjectURL(new Blob([payload],{type:'application/json'}))
     const time=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)
@@ -898,18 +1068,20 @@ $('restoreFile').onchange=async e=>{
   e.target.value=''
   if(!f)return
   try{
-    if(f.size>300000)throw Error('备份过大')
+    if(f.size>600000)throw Error('备份过大')
     const record=Batch.restore(await f.text())
     const before=Batch.analyze(record.input)
     const parts=[record.input.title+' · '+record.input.pickup,
       new Date(record.savedAt).toLocaleString()+' 的备份',
       record.units+' 杯 · '+cash(record.sales)+' · 已领 '+record.done.length+' / '+before.orders.length+' 单',
+      '已核净收 '+cash(record.totals.net)+' · 未核 '+record.totals.unknown+' 单',
       '将替换当前页面，不合并进度。请核对是否为最新备份。']
     if(dirty)parts.push('当前还有未保存修改，建议取消并先保存。')
     if(!confirm(parts.join('\n')))return
     load(record.input)
     locked=Batch.manifest(report)
     done=new Set(record.done)
+    ledger=record.ledger
     showDelivery()
     mark()
     notice('已恢复交付备份。请核对实物和领取进度，确认后再保存到本机。')
@@ -956,7 +1128,7 @@ $('blank').onclick=()=>start({items:[{id:'A'}],fee:'0',goal:'0'})
 $('reset').onclick=()=>start(example())
 function unchanged(){
   if(localStorage.getItem(storeKey)===savedVersion)return true
-  const explanation='本机存档已被另一个页面更改。为保留对方进度，已停止操作。请导出当前领取表或记录未保存的修改，再刷新页面。'
+  const explanation='本机存档已被另一个页面更改。为保留对方进度，已停止操作。请下载当前交付备份或另存未保存的修改，再刷新页面。'
   notice(explanation)
   alert(explanation)
   return false
@@ -964,13 +1136,13 @@ function unchanged(){
 $('save').onclick=()=>{
   try{
     if(!unchanged())return
-    const next=JSON.stringify({input:read(),locked:!!locked,done:[...done]})
+    const next=JSON.stringify({input:read(),locked:!!locked,done:[...done],ledger})
     localStorage.setItem(storeKey,next)
     savedVersion=next
     dirty=false
     $('state').textContent='已保存 · '+new Date().toLocaleTimeString()
     notice('')
-  }catch{alert('本机存储不可用，未保存。交付时请导出领取表。')}
+  }catch{alert('本机存储不可用，未保存。交付时请下载交付备份。')}
 }
 $('remove').onclick=()=>{
   if(!confirm('仅删除本机存档？页面仍保留当前团单，关闭后无法恢复。'))return
@@ -997,6 +1169,9 @@ try{
       const validCodes=new Set(locked.orders.map(o=>o.code))
       if(!Array.isArray(data.done)||!data.done.every(c=>validCodes.has(c)))throw Error()
       done=new Set(data.done)
+      const savedLedger=data.ledger===undefined?[]:data.ledger
+      Batch.reconcile(locked,savedLedger)
+      ledger=savedLedger
       showDelivery()
     }
     $('state').textContent='已恢复上次手动保存的团单'
